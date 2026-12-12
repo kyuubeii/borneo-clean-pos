@@ -125,7 +125,10 @@ struct MoreView: View {
                         link(.quotes, "nav.quotes", "doc.plaintext", last: true)
                     }
                     group(t("nav.group.admin")) {
-                        if u?.isOwner == true { link(.users, "nav.users", "person.badge.key.fill") }
+                        if u?.isOwner == true {
+                            link(.users, "nav.users", "person.badge.key.fill")
+                            link(.demoLogin, "demo.title", "checkmark.shield.fill")
+                        }
                         link(.audit, "nav.audit", "clock.arrow.circlepath")
                         link(.settings, "nav.settings", "gearshape.fill", last: true)
                     }

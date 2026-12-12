@@ -82,6 +82,7 @@ private func routed(_ r: Route) -> some View {
     case .notificationPrefs: NotificationPrefsView()
     case .calendar: CalendarView()
     case .jobs: JobsView()
+    case .demoLogin: DemoLoginView()
     }
 }
 

@@ -111,7 +111,7 @@ final class API {
     /// The actions marked `readOnly: true` in src/lib/actions. Anything else
     /// changed something, so the other tabs reload rather than show old figures.
     static let readOnly: Set<String> = [
-        "audit.list", "bookings.get", "bookings.list", "bulk.read", "customers.get", "customers.lapsed", "customers.search",
+        "audit.list", "bookings.get", "bookings.list", "bulk.read", "demo.status", "customers.get", "customers.lapsed", "customers.search",
         "expenses.categories", "expenses.list", "invoices.get", "invoices.list", "jobs.costing", "jobs.get", "jobs.list",
         "lookup.byRef", "notifications.list", "payments.list", "payments.outstanding", "payroll.calculate", "payroll.list",
         "quotes.get", "quotes.list", "reports.dailyBriefing", "reports.expenseBreakdown", "reports.myDay",

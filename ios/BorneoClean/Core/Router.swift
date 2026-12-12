@@ -9,7 +9,7 @@ enum Route: Hashable {
     case invoice(String)
     case staff(String)
     case bookings, customers, staffList, services, quotes, invoices, payments, expenses, payroll, reports
-    case users, audit, settings, notificationPrefs, calendar, jobs
+    case users, audit, settings, notificationPrefs, calendar, jobs, demoLogin
 }
 
 enum Tab: Hashable { case home, calendar, jobs, money, expenses, more, paste }
