@@ -1,7 +1,8 @@
 import SwiftUI
 
-private let DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-private let DAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+/// Weekday names from the dictionary, 0 = Sunday.
+@MainActor func dayShort(_ i: Int) -> String { t("x.day\(i)") }
+@MainActor func dayLong(_ i: Int) -> String { t("x.dayLong\(i)") }
 
 // MARK: - Cleaners (staff/page.tsx)
 
@@ -33,7 +34,7 @@ struct StaffView: View {
                             HStack(spacing: 3) {
                                 ForEach(0..<7, id: \.self) { i in
                                     let on = s["availability"].array.contains { $0["weekday"].i == i }
-                                    Text(DAYS[i]).font(.system(size: 9, weight: .medium))
+                                    Text(dayShort(i)).font(.system(size: 9, weight: .medium))
                                         .padding(.horizontal, 3).padding(.vertical, 1)
                                         .background(on ? Brand.b50 : Brand.ink50, in: .rect(cornerRadius: 3))
                                         .foregroundStyle(on ? Brand.b600 : Brand.ink300)
@@ -42,7 +43,7 @@ struct StaffView: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text(s["payType"].str == "HOURLY" ? "Hourly" : s["payType"].str == "PER_JOB" ? "Per job" : "Commission").font(.caption2).foregroundStyle(.secondary)
+                            Text(s["payType"].str == "HOURLY" ? t("x.hourly") : s["payType"].str == "PER_JOB" ? t("x.perJob2") : t("x.commission")).font(.caption2).foregroundStyle(.secondary)
                             Text(s["payType"].str == "PERCENT" ? "\(numberText(.number(Double(s["payRate"].i) / 100)))%"
                                  : "\(Fmt.moneyUI(s["payRate"].i))\(s["payType"].str == "HOURLY" ? " /hr" : " /job")").font(.caption.weight(.medium))
                         }
@@ -52,7 +53,7 @@ struct StaffView: View {
                 .swipeActions(edge: .trailing) {
                     if manage {
                         Button(t("common.delete"), role: .destructive) { deleting = s.json }.tint(.red)
-                        Button(s["active"].truthy ? "Deactivate" : "Reactivate") { Task { await setActive(s.json, !s["active"].truthy) } }.tint(.orange)
+                        Button(s["active"].truthy ? t("x.deactivate") : t("x.reactivate")) { Task { await setActive(s.json, !s["active"].truthy) } }.tint(.orange)
                     }
                 }
                 .swipeActions(edge: .leading) { if manage { Button(t("common.edit")) { editing = s.json }.tint(Brand.b600) } }
@@ -65,9 +66,9 @@ struct StaffView: View {
         .sheet(isPresented: $creating) { StaffFormView(initial: nil) { await load() } }
         .sheet(item: rowBinding($editing)) { r in StaffFormView(initial: r.json) { await load() } }
         .sheet(item: rowBinding($deleting)) { r in
-            ConfirmDeleteSheet(title: "Delete cleaner permanently", action: "staff.delete", input: ["staffId": .string(r.id)],
-                               confirmText: r["name"].str, confirmLabel: "the cleaner’s name",
-                               message: "\(r["name"].str) is removed for good, along with their weekly availability. This cannot be undone.\n\nIt only works for a cleaner who has never been assigned a job. Once there is any work history, the record has to be kept so past jobs and payroll still add up.",
+            ConfirmDeleteSheet(title: t("x.deleteCleanerPermanently"), action: "staff.delete", input: ["staffId": .string(r.id)],
+                               confirmText: r["name"].str, confirmLabel: t("x.theCleanerSName"),
+                               message: t("x.isRemovedForGoodAlongWith", "\(r["name"].str)"),
                                onDone: { Task { await load() } })
         }
     }
@@ -82,7 +83,7 @@ struct StaffView: View {
         busyId = s.id
         do {
             try await API.shared.call("staff.update", ["staffId": .string(s.id), "active": .bool(active)])
-            toast(active ? "\(s["name"].str) reactivated" : "\(s["name"].str) deactivated — history kept")
+            toast(active ? t("x.reactivated", "\(s["name"].str)") : t("x.deactivatedHistoryKept", "\(s["name"].str)"))
             await load()
         } catch { toast(humanError(error.localizedDescription), error: true) }
         busyId = nil
@@ -111,15 +112,15 @@ struct StaffFormView: View {
                     TextField(t("common.email"), text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
                 Section {
-                    Picker("Pay type", selection: $payType) {
-                        Text("Hourly rate").tag("HOURLY"); Text("Fixed per job").tag("PER_JOB"); Text("Percentage of job value").tag("PERCENT")
+                    Picker(t("x.payType"), selection: $payType) {
+                        Text(t("x.hourlyRate")).tag("HOURLY"); Text(t("x.fixedPerJob")).tag("PER_JOB"); Text(t("x.percentageOfJobValue")).tag("PERCENT")
                     }
-                    if payType == "PERCENT" { LabeledField(label: "Percent", text: $rate, keyboard: .decimalPad) }
-                    else { MoneyField(label: "Rate", text: $rate) }
+                    if payType == "PERCENT" { LabeledField(label: t("x.percent"), text: $rate, keyboard: .decimalPad) }
+                    else { MoneyField(label: t("x.rate"), text: $rate) }
                 }
-                Section { ColorPicker("Calendar colour", selection: $colour, supportsOpacity: false) }
+                Section { ColorPicker(t("x.calendarColour"), selection: $colour, supportsOpacity: false) }
             }
-            .navigationTitle(initial.map { "Edit \($0["name"].str)" } ?? "New cleaner")
+            .navigationTitle(initial.map { t("x.edit", "\($0["name"].str)") } ?? t("x.newCleaner"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } }
@@ -138,7 +139,7 @@ struct StaffFormView: View {
     }
 
     private func save() async {
-        if name.trimmingCharacters(in: .whitespaces).isEmpty { return toast("Name is required", error: true) }
+        if name.trimmingCharacters(in: .whitespaces).isEmpty { return toast(t("x.nameIsRequired"), error: true) }
         busy = true
         let payRate = payType == "PERCENT" ? Fmt.percentToBasisPoints(rate) : Fmt.toCents(rate.isEmpty ? "0" : rate)
         var payload: JSON = ["name": .string(name), "payType": .string(payType), "colour": .string(colour.cssHex), "payRate": .number(Double(payRate))]
@@ -147,10 +148,10 @@ struct StaffFormView: View {
             if let i = initial {
                 payload.set("staffId", .string(i.id))
                 try await API.shared.call("staff.update", payload)
-                toast("Cleaner updated")
+                toast(t("x.cleanerUpdated"))
             } else {
                 try await API.shared.call("staff.create", payload)
-                toast("Cleaner added")
+                toast(t("x.cleanerAdded"))
             }
             await onDone(); dismiss()
         } catch { toast(humanError(error.localizedDescription), error: true) }
@@ -173,34 +174,34 @@ struct StaffDetailView: View {
         List {
             if let error, list == nil { LoadErrorView(error: error) { Task { await load() } } }
             if list == nil && error == nil { LoadingRow() }
-            if list != nil && s == nil { EmptyState(text: "Cleaner not found") }
+            if list != nil && s == nil { EmptyState(text: t("x.cleanerNotFound")) }
             if let s {
                 Section {
                     StatGrid {
-                        StatTile(label: "Jobs (90d)", value: "\(hist?["jobsAssigned"].i ?? 0)")
+                        StatTile(label: t("x.jobs90d"), value: "\(hist?["jobsAssigned"].i ?? 0)")
                         StatTile(label: t("dash.completed"), value: "\(hist?["jobsCompleted"].i ?? 0)", tone: .good)
-                        StatTile(label: "Hours", value: numberText(hist?["totalHours"] ?? 0))
-                        StatTile(label: "Earned (90d)", value: Fmt.moneyUI(pay?["lines"][0]["earnedCents"].i ?? 0))
+                        StatTile(label: t("x.hours"), value: numberText(hist?["totalHours"] ?? 0))
+                        StatTile(label: t("x.earned90d"), value: Fmt.moneyUI(pay?["lines"][0]["earnedCents"].i ?? 0))
                     }
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
-                if let p = s["phone"].nonEmpty { Section { Button { call(p) } label: { Label(p, systemImage: "phone") } } }
+                if let p = s["phone"].nonEmpty { Section { PhoneMenu(phone: p) { Label(p, systemImage: "phone").frame(maxWidth: .infinity, alignment: .leading) } } }
                 Section {
                     ForEach(0..<7, id: \.self) { i in
                         let slot = s["availability"].array.first { $0["weekday"].i == i }
                         Button { Task { await toggleDay(s, i) } } label: {
                             HStack {
-                                Text(DAYS_LONG[i]).foregroundStyle(slot != nil ? Brand.b700 : .secondary)
+                                Text(dayLong(i)).foregroundStyle(slot != nil ? Brand.b700 : .secondary)
                                 Spacer()
-                                Text(slot.map { String(format: "%02d:00 – %02d:00", $0["startMin"].i / 60, $0["endMin"].i / 60) } ?? "Off")
+                                Text(slot.map { String(format: "%02d:00 – %02d:00", $0["startMin"].i / 60, $0["endMin"].i / 60) } ?? t("x.off"))
                                     .monospacedDigit().foregroundStyle(slot != nil ? Brand.b700 : .secondary)
                             }
                         }
                         .disabled(saving)
                         .listRowBackground(slot != nil ? Brand.b50 : Color(.secondarySystemGroupedBackground))
                     }
-                } header: { Text("Weekly availability") } footer: { Text("Default shift is 08:00–18:00. Tap a day to toggle it.") }
-                Section("Assigned jobs") {
+                } header: { Text(t("x.weeklyAvailability")) } footer: { Text(t("x.defaultShiftIs080018")) }
+                Section(t("x.assignedJobs")) {
                     let jobs = hist?["jobs"].array ?? []
                     if jobs.isEmpty { Text(t("common.empty")).foregroundStyle(.secondary) }
                     ForEach(jobs.rows()) { j in
@@ -242,7 +243,7 @@ struct StaffDetailView: View {
             .map { ["weekday": $0["weekday"], "startMin": $0["startMin"], "endMin": $0["endMin"]] }
         if !has { slots.append(["weekday": .number(Double(weekday)), "startMin": 480, "endMin": 1080]) }
         saving = true
-        do { try await API.shared.call("staff.setAvailability", ["staffId": .string(id), "slots": .array(slots)]); await load(); toast("Availability updated") }
+        do { try await API.shared.call("staff.setAvailability", ["staffId": .string(id), "slots": .array(slots)]); await load(); toast(t("x.availabilityUpdated")) }
         catch { toast(error.localizedDescription, error: true) }
         saving = false
     }
@@ -263,8 +264,8 @@ struct ServicesView: View {
         List {
             LoadErrorView(error: error) { Task { await load() } }
             if data == nil && error == nil { LoadingRow() }
-            group("Services", (data ?? []).filter { !$0["isAddon"].truthy }, manage: manage)
-            group("Add-ons", (data ?? []).filter { $0["isAddon"].truthy }, manage: manage)
+            group(t("x.services"), (data ?? []).filter { !$0["isAddon"].truthy }, manage: manage)
+            group(t("x.addOns"), (data ?? []).filter { $0["isAddon"].truthy }, manage: manage)
         }
         .navigationTitle(t("nav.services"))
         .toolbar { ToolbarItem(placement: .primaryAction) { Button { creating = true } label: { Image(systemName: "plus") }.accessibilityLabel(t("common.new")) } }
@@ -272,10 +273,10 @@ struct ServicesView: View {
         .sheet(isPresented: $creating) { ServiceFormView(initial: nil) { await load() } }
         .sheet(item: rowBinding($editing)) { r in ServiceFormView(initial: r.json) { await load() } }
         .sheet(item: rowBinding($deleting)) { r in
-            ConfirmDeleteSheet(title: "Delete service permanently", action: "services.delete", input: ["serviceId": .string(r.id)],
-                               confirmText: r["name"].str, confirmLabel: "the service name",
-                               message: "\(r["name"].str) is removed from the catalogue for good. This cannot be undone.\n\nIt only works for a service that has never been booked or quoted. Once it appears on any record, it has to stay so those prices still make sense.",
-                               alternative: "To retire it from new bookings while keeping past ones intact, close this and use Deactivate.",
+            ConfirmDeleteSheet(title: t("x.deleteServicePermanently"), action: "services.delete", input: ["serviceId": .string(r.id)],
+                               confirmText: r["name"].str, confirmLabel: t("x.theServiceName"),
+                               message: t("x.isRemovedFromTheCatalogueFor", "\(r["name"].str)"),
+                               alternative: t("x.toRetireItFromNewBookings"),
                                onDone: { Task { await load() } })
         }
     }
@@ -303,7 +304,7 @@ struct ServicesView: View {
                     .swipeActions {
                         if manage {
                             Button(t("common.delete"), role: .destructive) { deleting = s.json }.tint(.red)
-                            Button(s["active"].truthy ? "Deactivate" : "Reactivate") { Task { await setActive(s.json, !s["active"].truthy) } }.tint(.orange)
+                            Button(s["active"].truthy ? t("x.deactivate") : t("x.reactivate")) { Task { await setActive(s.json, !s["active"].truthy) } }.tint(.orange)
                         }
                     }
                 }
@@ -319,7 +320,7 @@ struct ServicesView: View {
     private func setActive(_ sv: JSON, _ active: Bool) async {
         do {
             try await API.shared.call("services.update", ["serviceId": .string(sv.id), "active": .bool(active)])
-            toast(active ? "\(sv["name"].str) reactivated" : "\(sv["name"].str) deactivated — existing bookings keep their price")
+            toast(active ? t("x.reactivated", "\(sv["name"].str)") : t("x.deactivatedExistingBookingsKeepTheirPrice", "\(sv["name"].str)"))
             await load()
         } catch { toast(humanError(error.localizedDescription), error: true) }
     }
@@ -346,21 +347,21 @@ struct ServiceFormView: View {
                 Section {
                     TextField(t("common.name"), text: $name)
                     TextField("名称 (中文)", text: $nameZh)
-                    Picker("Category", selection: $category) {
+                    Picker(t("x.category"), selection: $category) {
                         ForEach(["Residential", "Commercial", "Specialty", "Add-on", "General"], id: \.self) { Text($0).tag($0) }
                     }
-                    LabeledField(label: "\(t("common.duration")) (minutes)", text: $durationMin, keyboard: .numberPad)
+                    LabeledField(label: t("x.minutes", "\(t("common.duration"))"), text: $durationMin, keyboard: .numberPad)
                 }
                 Section {
                     MoneyField(label: t("common.price"), text: $price, placeholder: "150.00")
-                    MoneyField(label: "Material cost", text: $material, placeholder: "15.00")
+                    MoneyField(label: t("x.materialCost"), text: $material, placeholder: "15.00")
                 }
-                Section("Description (\(t("common.optional")))") { TextField("Description", text: $description, axis: .vertical).lineLimit(2...4) }
+                Section(t("x.description2", "\(t("common.optional"))")) { TextField(t("x.description"), text: $description, axis: .vertical).lineLimit(2...4) }
                 Section {
-                    if initial != nil { Toggle("Active", isOn: $active) } else { Toggle("This is an add-on", isOn: $isAddon) }
+                    if initial != nil { Toggle(t("x.active"), isOn: $active) } else { Toggle(t("x.thisIsAnAddOn"), isOn: $isAddon) }
                 }
             }
-            .navigationTitle(initial != nil ? "\(t("common.edit")) service" : "New service")
+            .navigationTitle(initial != nil ? "\(t("common.edit")) service" : t("x.newService"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } }
@@ -378,7 +379,7 @@ struct ServiceFormView: View {
     }
 
     private func save() async {
-        if name.trimmingCharacters(in: .whitespaces).isEmpty { return toast("Name is required", error: true) }
+        if name.trimmingCharacters(in: .whitespaces).isEmpty { return toast(t("x.nameIsRequired"), error: true) }
         busy = true
         let n = Fmt.jsNumber(durationMin)
         var payload: JSON = ["name": .string(name), "category": .string(category), "priceCents": .number(Double(Fmt.toCents(price))),
@@ -392,7 +393,7 @@ struct ServiceFormView: View {
                 payload.set("isAddon", .bool(isAddon))
                 try await API.shared.call("services.create", payload)
             }
-            toast(initial != nil ? "Service updated" : "Service created")
+            toast(initial != nil ? t("x.serviceUpdated") : t("x.serviceCreated"))
             await onDone(); dismiss()
         } catch { toast(error.localizedDescription, error: true) }
         busy = false

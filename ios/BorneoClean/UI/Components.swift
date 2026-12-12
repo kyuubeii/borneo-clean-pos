@@ -151,6 +151,97 @@ struct KV: View {
     }
 }
 
+/// An address you can act on. Tapping it offers Waze, Google Maps, Apple Maps
+/// and copy, because the cleaners navigate with Waze or Google rather than
+/// Apple Maps. The links are universal links: they open the app when it is
+/// installed and the website when it is not, so nothing needs declaring in
+/// Info.plist. `mapUrl` is the pin saved on the address; when there is one it
+/// goes first, because it is the exact spot rather than a search.
+/// The web has the same menu in `src/components/ContactLinks.tsx`.
+struct AddressMenu<Content: View>: View {
+    let address: String
+    var mapUrl: String? = nil
+    @ViewBuilder var label: () -> Content
+
+    var body: some View {
+        Menu {
+            if let pin {
+                Button { UIApplication.shared.open(pin) } label: { Label(t("addr.pin"), systemImage: "mappin.circle.fill") }
+                Divider()
+            }
+            Button { search("https://waze.com/ul?navigate=yes&q=") } label: { Label("Waze", systemImage: "car") }
+            Button { search("https://www.google.com/maps/search/?api=1&query=") } label: { Label(t("addr.googleMaps"), systemImage: "map") }
+            Button { search("https://maps.apple.com/?q=") } label: { Label(t("addr.appleMaps"), systemImage: "mappin.and.ellipse") }
+            Divider()
+            Button {
+                UIPasteboard.general.string = address
+                toast(t("addr.copied"))
+            } label: { Label(t("addr.copy"), systemImage: "doc.on.doc") }
+        } label: {
+            label().contentShape(Rectangle())
+        }
+    }
+
+    /// Only a web link is ever opened, whatever ended up in the column.
+    private var pin: URL? {
+        guard let s = mapUrl?.trimmingCharacters(in: .whitespacesAndNewlines), let url = URL(string: s),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else { return nil }
+        return url
+    }
+
+    private func search(_ prefix: String) {
+        if let url = URL(string: prefix + queryEncoded(address)) { UIApplication.shared.open(url) }
+    }
+}
+
+/// A phone number you can act on: call, WhatsApp or copy. Customers here are
+/// reached on WhatsApp far more often than by a call.
+struct PhoneMenu<Content: View>: View {
+    let phone: String
+    @ViewBuilder var label: () -> Content
+
+    var body: some View {
+        Menu {
+            Button { call(phone) } label: { Label(t("phone.call"), systemImage: "phone") }
+            if let n = whatsappNumber(phone), let url = URL(string: "https://wa.me/\(n)") {
+                Button { UIApplication.shared.open(url) } label: { Label("WhatsApp", systemImage: "message") }
+            }
+            Divider()
+            Button {
+                UIPasteboard.general.string = phone
+                toast(t("phone.copied"))
+            } label: { Label(t("phone.copy"), systemImage: "doc.on.doc") }
+        } label: {
+            label().contentShape(Rectangle())
+        }
+    }
+}
+
+/// Only unreserved characters stay as they are, so a "&", "+" or "#" in an
+/// address ("Lot 5 & 6") can't cut a map search short.
+func queryEncoded(_ s: String) -> String {
+    var allowed = CharacterSet.alphanumerics
+    allowed.insert(charactersIn: "-._~")
+    return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+}
+
+/// A phone number as wa.me wants it: digits only, country code first. Numbers
+/// are written the local way ("012-345 6789"), so a leading 0 is a Malaysian
+/// number and gets 60. Same rule as `whatsappNumber` in `src/lib/contact.ts`.
+func whatsappNumber(_ phone: String) -> String? {
+    let raw = phone.trimmingCharacters(in: .whitespaces)
+    var digits = raw.filter { "0123456789".contains($0) }
+    if raw.hasPrefix("+") { /* already international */ }
+    else if digits.hasPrefix("00") { digits.removeFirst(2) }
+    else if digits.hasPrefix("0") { digits = "60" + digits.dropFirst() }
+    return digits.count >= 8 ? digits : nil
+}
+
+/// The whole address on one line, for showing and for searching a map.
+func addressLine(_ a: JSON) -> String {
+    [a["line1"], a["line2"], a["city"], a["postcode"]].compactMap(\.nonEmpty).joined(separator: ", ")
+}
+
 struct Avatar: View {
     let name: String
     let colour: String
@@ -211,8 +302,8 @@ struct LoadErrorView: View {
     var body: some View {
         if let error {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Unable to load this information. \(humanError(error))").font(.subheadline)
-                Button("Try again", action: retry).buttonStyle(.bordered).controlSize(.small)
+                Text(t("x.unableToLoadThisInformation", "\(humanError(error))")).font(.subheadline)
+                Button(t("x.tryAgain"), action: retry).buttonStyle(.bordered).controlSize(.small)
             }
             .foregroundStyle(Color(hex: 0x9F1239))
             .padding(12)
@@ -242,7 +333,8 @@ struct ConfirmDeleteSheet: View {
     let input: JSON
     var confirmText: String? = nil
     var confirmLabel: String? = nil
-    var verb = "Delete"
+    /// The address sheet removes rather than deletes; the wording follows.
+    var removes = false
     let message: String
     var alternative: String? = nil
     var onDone: () -> Void = {}
@@ -268,11 +360,11 @@ struct ConfirmDeleteSheet: View {
                 if let confirmText {
                     Section {
                         TextField(confirmText, text: $typed).autocorrectionDisabled().textInputAutocapitalization(.never)
-                    } header: { Text("Type \(confirmLabel ?? "the name") to confirm") } footer: { Text(confirmText) }
+                    } header: { Text(t("x.typeToConfirm", "\(confirmLabel ?? t("x.theName"))")) } footer: { Text(confirmText) }
                 }
                 Section {
                     Button(role: .destructive) { Task { await go() } } label: {
-                        HStack { Spacer(); Text(busy ? "\(verb.hasSuffix("e") ? String(verb.dropLast()) : verb)ing…" : verb).bold(); Spacer() }
+                        HStack { Spacer(); Text(busy ? t(removes ? "x.removing" : "x.deleting") : t(removes ? "x.remove" : "common.delete")).bold(); Spacer() }
                     }
                     .disabled(!armed || busy)
                 }
@@ -288,7 +380,7 @@ struct ConfirmDeleteSheet: View {
         busy = true
         do {
             let r = try await API.shared.call(action, input)
-            toast(r["deleted"].string.map { "\($0) deleted" } ?? "\(verb)d")
+            toast(r["deleted"].string.map { t("x.deleted", "\($0)") } ?? t(removes ? "x.removed" : "x.deletedPlain"))
             onDone()
             dismiss()
         } catch {
@@ -345,10 +437,10 @@ struct MonthPicker: View {
         HStack(spacing: 10) {
             HStack(spacing: 0) {
                 Button { month = Fmt.addMonths(first, -1) } label: { Image(systemName: "chevron.left").padding(.horizontal, 12).padding(.vertical, 8) }
-                    .accessibilityLabel("Previous month")
+                    .accessibilityLabel(t("x.previousMonth"))
                 Text(Fmt.monthYear(first)).font(.footnote.weight(.semibold)).monospacedDigit().frame(minWidth: 120)
                 Button { month = Fmt.addMonths(first, 1) } label: { Image(systemName: "chevron.right").padding(.horizontal, 12).padding(.vertical, 8) }
-                    .accessibilityLabel("Next month")
+                    .accessibilityLabel(t("x.nextMonth"))
             }
             .buttonStyle(.plain)
             .background(Color(.secondarySystemGroupedBackground), in: .capsule)
@@ -409,7 +501,7 @@ struct ShellToolbar: ToolbarContent {
                 Image(systemName: app.unread > 0 ? "bell.badge" : "bell")
                     .symbolRenderingMode(app.unread > 0 ? .multicolor : .monochrome)
             }
-            .accessibilityLabel(app.unread > 0 ? "Notifications, \(app.unread) unread" : "Notifications")
+            .accessibilityLabel(app.unread > 0 ? t("x.notificationsUnread", "\(app.unread)") : t("x.notifications"))
             Button { router.showAssistant = true } label: { Image(systemName: "sparkles") }
                 .accessibilityLabel(t("nav.assistant"))
         }

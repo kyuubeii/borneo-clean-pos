@@ -30,7 +30,7 @@ struct MainTabs: View {
                     .tag(Tab.money)
             }
             stack(.more) { MoreView() }
-                .tabItem { Label("More", systemImage: "ellipsis.circle") }
+                .tabItem { Label(t("x.more"), systemImage: "ellipsis.circle") }
                 .tag(Tab.more)
         }
         .sheet(isPresented: $router.showBell) { BellView() }
@@ -133,9 +133,9 @@ struct MoreView: View {
                 }
             }
             Section {
-                NavigationLink(value: Route.notificationPrefs) { Label("Push notifications", systemImage: "bell.badge") }
+                NavigationLink(value: Route.notificationPrefs) { Label(t("x.pushNotifications"), systemImage: "bell.badge") }
                 HStack {
-                    Label("Language", systemImage: "globe")
+                    Label(t("x.language"), systemImage: "globe")
                     Spacer()
                     LanguagePicker().frame(maxWidth: 150)
                 }
@@ -144,7 +144,7 @@ struct MoreView: View {
                 Button(role: .destructive) { confirmSignOut = true } label: { Label(t("auth.signOut"), systemImage: "rectangle.portrait.and.arrow.right") }
             }
         }
-        .navigationTitle("More")
+        .navigationTitle(t("x.more"))
         .toolbar { ShellToolbar() }
         .confirmationDialog(t("auth.signOut"), isPresented: $confirmSignOut) {
             Button(t("auth.signOut"), role: .destructive) { Task { await app.signOut() } }
@@ -163,7 +163,7 @@ struct BellView: View {
         NavigationStack {
             List {
                 if app.notes.isEmpty {
-                    EmptyState(text: "You're all caught up", icon: "bell.slash").listRowBackground(Color.clear)
+                    EmptyState(text: t("x.youReAllCaughtUp"), icon: "bell.slash").listRowBackground(Color.clear)
                 }
                 ForEach(app.notes, id: \.id) { n in
                     Button {
@@ -179,16 +179,16 @@ struct BellView: View {
                         .padding(.vertical, 2)
                     }
                     .listRowBackground(fresh.contains(n.id) ? Brand.b50 : Color(.secondarySystemGroupedBackground))
-                    .swipeActions { Button("Dismiss", role: .destructive) { app.dismiss(n.id) } }
+                    .swipeActions { Button(t("x.dismiss"), role: .destructive) { app.dismiss(n.id) } }
                 }
             }
-            .navigationTitle("Notifications")
+            .navigationTitle(t("x.notifications"))
             .navigationBarTitleDisplayMode(.inline)
             .refreshable { await app.loadNotifications() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.close")) { dismiss() } }
                 if !app.notes.isEmpty {
-                    ToolbarItem(placement: .confirmationAction) { Button("Clear all") { app.clearAll() } }
+                    ToolbarItem(placement: .confirmationAction) { Button(t("x.clearAll")) { app.clearAll() } }
                 }
             }
             .onAppear {

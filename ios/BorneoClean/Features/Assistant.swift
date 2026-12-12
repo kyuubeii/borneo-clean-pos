@@ -214,7 +214,7 @@ struct AssistantView: View {
                 threads = [entry] + (threads ?? []).filter { $0.id != tid }
             }
             if j["ok"].bool != true {
-                msgs.append(Msg(role: "system", content: j["error"].str == "NO_API_KEY" ? t("ai.noKey") : (j["error"].string ?? "Assistant error")))
+                msgs.append(Msg(role: "system", content: j["error"].str == "NO_API_KEY" ? t("ai.noKey") : (j["error"].string ?? t("x.assistantError"))))
             } else {
                 let actions = j["events"].array.filter { $0["type"].str == "action" }.map { ($0["name"].str, $0["ok"].truthy) }
                 if !j["message"].str.isEmpty || !actions.isEmpty { msgs.append(Msg(role: "assistant", content: j["message"].str, actions: actions)) }
@@ -275,7 +275,7 @@ struct ActionReview: View {
             }
             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.white.opacity(0.8), in: .rect(cornerRadius: 8))
-            DisclosureGroup("Technical details", isExpanded: $showTech) {
+            DisclosureGroup(t("x.technicalDetails"), isExpanded: $showTech) {
                 Text(input.prettyString).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
             }
             .font(.caption)
@@ -285,7 +285,7 @@ struct ActionReview: View {
     }
 
     private func label(_ key: String) -> String {
-        let fixed = ["staffIds": "Cleaners", "startAt": "Visit time", "scheduledAt": "Visit time", "wholeSeries": "All future visits", "amountCents": "Amount"]
+        let fixed = ["staffIds": t("x.cleaners"), "startAt": t("x.visitTime"), "scheduledAt": t("x.visitTime"), "wholeSeries": t("x.allFutureVisits"), "amountCents": t("common.amount")]
         if let f = fixed[key] { return f }
         var s = key.replacingOccurrences(of: "Cents$|Ids?$|At$", with: "", options: .regularExpression)
         s = s.replacingOccurrences(of: "([A-Z])", with: " $1", options: .regularExpression)
@@ -300,8 +300,8 @@ struct ActionReview: View {
             f.dateFormat = "d/M/yyyy, h:mm:ss a"
             return f.string(from: d).lowercased() + " (MYT)"
         }
-        if case .bool(let b) = v { return b ? "Yes" : "No" }
-        if key.range(of: "Ids?$", options: .regularExpression) != nil { return "Record details unavailable — check details below" }
+        if case .bool(let b) = v { return b ? t("x.yes") : t("x.no") }
+        if key.range(of: "Ids?$", options: .regularExpression) != nil { return t("x.recordDetailsUnavailableCheckDetailsBelow") }
         switch v {
         case .object, .array: return String(decoding: v.data(), as: UTF8.self)
         default: return v.string ?? ""
@@ -320,8 +320,8 @@ struct ActionReview: View {
         let one = input["staffId"].string
         if !many.isEmpty || one != nil, let rows = try? await API.shared.call("staff.list") {
             let ids = many.isEmpty ? [one!] : many.map(\.str)
-            let text = ids.map { id in rows.array.first { $0.id == id }?["name"].string ?? "Unavailable cleaner" }.joined(separator: ", ")
-            names[many.isEmpty ? "staffId" : "staffIds"] = text.isEmpty ? "Unassigned" : text
+            let text = ids.map { id in rows.array.first { $0.id == id }?["name"].string ?? t("x.unavailableCleaner") }.joined(separator: ", ")
+            names[many.isEmpty ? "staffId" : "staffIds"] = text.isEmpty ? t("x.unassigned") : text
         }
     }
 }

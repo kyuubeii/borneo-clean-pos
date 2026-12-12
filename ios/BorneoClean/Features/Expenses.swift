@@ -25,13 +25,13 @@ struct ExpensesView: View {
         List {
             Section {
                 StatGrid {
-                    StatTile(label: isStaff ? t("staff.myExpenses") : "Total spent", value: Fmt.moneyUI(total), sub: "\(data?.count ?? 0) entries", tone: .warn)
+                    StatTile(label: isStaff ? t("staff.myExpenses") : t("x.totalSpent"), value: Fmt.moneyUI(total), sub: "\(data?.count ?? 0) entries", tone: .warn)
                     // staff.advances is owner/admin only, so a cleaner is not shown a figure that never loads.
                     if !isStaff {
                         StatTile(label: t("staff.reimbDue"), value: Fmt.moneyUI(owedTotal),
                                  sub: advances.filter { $0["stillOwedCents"].i > 0 }.map { "\($0["name"].str) \(Int(Fmt.jsRound(Double($0["stillOwedCents"].i) / 100)))" }.joined(separator: " · "))
-                        StatTile(label: "Categories used", value: "\(breakdown.count)")
-                        StatTile(label: "Top category", value: breakdown.first?["category"].str ?? "—",
+                        StatTile(label: t("x.categoriesUsed"), value: "\(breakdown.count)")
+                        StatTile(label: t("x.topCategory"), value: breakdown.first?["category"].str ?? "—",
                                  sub: breakdown.first.map { Fmt.moneyUI($0["amountCents"].i) })
                     }
                 }
@@ -46,7 +46,7 @@ struct ExpensesView: View {
                         .buttonStyle(.row)
                         .swipeActions {
                             if !isStaff && e["reimbursable"].truthy && !e["reimbursed"].truthy {
-                                Button("Reimburse") { reimbursing = e.json }.tint(Brand.good)
+                                Button(t("x.reimburse")) { reimbursing = e.json }.tint(Brand.good)
                             }
                             if !isStaff { Button(t("common.edit")) { editing = e.json }.tint(Brand.b600) }
                         }
@@ -63,24 +63,24 @@ struct ExpensesView: View {
                                 MoneyText(cents: x["stillOwedCents"].i).font(.subheadline.weight(x["stillOwedCents"].i > 0 ? .semibold : .regular))
                                     .foregroundStyle(x["stillOwedCents"].i > 0 ? Brand.warn : Brand.ink300)
                             }
-                            Text("advanced \(Fmt.moneyUI(x["advancedCents"].i)) · settled on rows \(Fmt.moneyUI(x["clearedCents"].i)) · \(x["entries"].i) entries")
+                            Text(t("x.advancedSettledOnRowsEntries", "\(Fmt.moneyUI(x["advancedCents"].i))", "\(Fmt.moneyUI(x["clearedCents"].i))", "\(x["entries"].i)"))
                                 .font(.caption).foregroundStyle(.secondary)
                             if x["earnedCents"].i > 0 {
-                                Text("plus \(Fmt.moneyUI(x["earnedCents"].i)) pay on completed jobs (driver fees)\(x["wagesPaidCents"].i > 0 ? ", less \(Fmt.moneyUI(x["wagesPaidCents"].i)) wages paid" : "")")
+                                Text(t("x.plusPayOnCompletedJobsDriver", "\(Fmt.moneyUI(x["earnedCents"].i))", "\(x["wagesPaidCents"].i > 0 ? t("x.lessWagesPaid", "\(Fmt.moneyUI(x["wagesPaidCents"].i))") : "")"))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             if x["collectedCents"].i > 0 {
-                                Text("less \(Fmt.moneyUI(x["collectedCents"].i)) customer payments \(x["name"].str) collected and kept")
+                                Text(t("x.lessCustomerPaymentsCollectedAndKept", "\(Fmt.moneyUI(x["collectedCents"].i))", "\(x["name"].str)"))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             if x["unallocatedCents"].i > 0 {
-                                Text("of \(Fmt.moneyUI(x["repaidCents"].i)) paid back, \(Fmt.moneyUI(x["unallocatedCents"].i)) is not yet matched to rows — ticking those rows records which advance it covered and will not change what is owed")
+                                Text(t("x.ofPaidBackIsNotYet", "\(Fmt.moneyUI(x["repaidCents"].i))", "\(Fmt.moneyUI(x["unallocatedCents"].i))"))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
                 }
-                Section("By category") {
+                Section(t("x.byCategory")) {
                     ForEach(breakdown.rows(key: "category")) { c in
                         let pct = total > 0 ? Double(c["amountCents"].i) / Double(total) : 0
                         VStack(alignment: .leading, spacing: 5) {
@@ -94,7 +94,7 @@ struct ExpensesView: View {
         .navigationTitle(t("nav.expenses"))
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Picker("Period", selection: $days) {
+                Picker(t("x.period"), selection: $days) {
                     ForEach([7, 30, 90, 365], id: \.self) { d in Text(t("common.lastDays").replacingOccurrences(of: "{n}", with: "\(d)")).tag(d) }
                 }
                 .pickerStyle(.menu)
@@ -107,9 +107,9 @@ struct ExpensesView: View {
         .onChange(of: app.refreshTick) { Task { await load() } }
         .sheet(isPresented: $creating) { ExpenseFormView(expense: nil) { await load() } }
         .sheet(item: Binding(get: { editing.map { Row($0) } }, set: { editing = $0?.json })) { r in ExpenseFormView(expense: r.json) { await load() } }
-        .confirmationDialog("Mark reimbursed?", isPresented: Binding(get: { reimbursing != nil }, set: { if !$0 { reimbursing = nil } }), titleVisibility: .visible) {
-            Button("Mark \(Fmt.money(reimbursing?["amountCents"].i ?? 0)) reimbursed") { if let e = reimbursing { Task { await reimburse(e.id) } } }
-        } message: { Text("Records that \(reimbursing?["staff"].nonEmpty ?? "the cleaner") has been paid back for \(reimbursing?["ref"].str ?? "").") }
+        .confirmationDialog(t("x.markReimbursed"), isPresented: Binding(get: { reimbursing != nil }, set: { if !$0 { reimbursing = nil } }), titleVisibility: .visible) {
+            Button(t("x.markReimbursed2", "\(Fmt.money(reimbursing?["amountCents"].i ?? 0))")) { if let e = reimbursing { Task { await reimburse(e.id) } } }
+        } message: { Text(t("x.recordsThatHasBeenPaidBack", "\(reimbursing?["staff"].nonEmpty ?? t("x.theCleaner"))", "\(reimbursing?["ref"].str ?? "")")) }
     }
 
     private func load() async {
@@ -127,7 +127,7 @@ struct ExpensesView: View {
     }
 
     private func reimburse(_ id: String) async {
-        do { try await API.shared.call("expenses.markReimbursed", ["expenseId": .string(id)]); toast("Marked reimbursed"); await load() }
+        do { try await API.shared.call("expenses.markReimbursed", ["expenseId": .string(id)]); toast(t("x.markedReimbursed")); await load() }
         catch { toast(error.localizedDescription, error: true) }
     }
 }
@@ -153,11 +153,11 @@ struct ExpenseRowView: View {
             VStack(alignment: .trailing, spacing: 4) {
                 MoneyText(cents: e["amountCents"].i).font(.subheadline.weight(.semibold))
                     .strikethrough(e["jobCancelled"].truthy).foregroundStyle(e["jobCancelled"].truthy ? .secondary : .primary)
-                if e["jobCancelled"].truthy { Tag(text: "Job cancelled · not counted", bg: Color(hex: 0xFEF2F2), fg: Color(hex: 0xEF4444)) }
+                if e["jobCancelled"].truthy { Tag(text: t("x.jobCancelledNotCounted"), bg: Color(hex: 0xFEF2F2), fg: Color(hex: 0xEF4444)) }
                 if e["reimbursable"].truthy {
-                    if e["reimbursed"].truthy { Tag(text: "Reimbursed", bg: Color(hex: 0xECFDF5), fg: Brand.good) }
+                    if e["reimbursed"].truthy { Tag(text: t("x.reimbursed"), bg: Color(hex: 0xECFDF5), fg: Brand.good) }
                     else if isStaff { Tag(text: t("staff.awaitingReimb"), bg: Color(hex: 0xFFFBEB), fg: Color(hex: 0xB45309)) }
-                    else { Tag(text: "Owed\(e["staff"].nonEmpty.map { " · \($0.split(separator: " ").first.map(String.init) ?? $0)" } ?? "")", bg: Color(hex: 0xFFFBEB), fg: Color(hex: 0xB45309)) }
+                    else { Tag(text: t("x.owed", "\(e["staff"].nonEmpty.map { " · \($0.split(separator: " ").first.map(String.init) ?? $0)" } ?? "")"), bg: Color(hex: 0xFFFBEB), fg: Color(hex: 0xB45309)) }
                 }
             }
         }
@@ -199,7 +199,7 @@ struct ExpenseFormView: View {
                     MoneyField(label: t("common.amount"), text: $amount, placeholder: "120.00")
                     DatePicker(t("common.date"), selection: $spentAt, displayedComponents: .date)
                     HStack {
-                        TextField("Category", text: $categoryName)
+                        TextField(t("x.category"), text: $categoryName)
                         if !cats.isEmpty {
                             Menu { ForEach(cats.rows()) { c in Button(c["name"].str) { categoryName = c["name"].str } } }
                             label: { Image(systemName: "chevron.down.circle").foregroundStyle(.secondary) }
@@ -207,53 +207,53 @@ struct ExpenseFormView: View {
                     }
                 }
                 Section {
-                    TextField("Vendor (\(t("common.optional")))", text: $vendor)
-                    TextField("Note (\(t("common.optional")))", text: $note)
+                    TextField(t("x.vendor", "\(t("common.optional"))"), text: $vendor)
+                    TextField(t("x.note", "\(t("common.optional"))"), text: $note)
                 }
                 Section {
-                    Picker("Link to job (\(t("common.optional")))", selection: $jobId) {
-                        Text("— none —").tag("")
+                    Picker(t("x.linkToJob", "\(t("common.optional"))"), selection: $jobId) {
+                        Text(t("x.none")).tag("")
                         ForEach(jobs.rows()) { j in Text("\(j["ref"].str) · \(j["customer"].str)").tag(j.id) }
                     }
-                } footer: { Text("Linked expenses appear in that job's costing.") }
+                } footer: { Text(t("x.linkedExpensesAppearInThatJob")) }
                 Section {
-                    Picker("Paid by (\(t("common.optional")))", selection: $staffId) {
-                        Text("Business").tag("")
+                    Picker(t("x.paidBy3", "\(t("common.optional"))"), selection: $staffId) {
+                        Text(t("x.business")).tag("")
                         ForEach(staff.rows()) { s in Text(s["name"].str).tag(s.id) }
                     }
-                    Toggle("Reimbursable to staff", isOn: $reimbursable)
+                    Toggle(t("x.reimbursableToStaff"), isOn: $reimbursable)
                 }
                 if !editing {
-                    Section("Receipt") {
+                    Section(t("x.receipt")) {
                         if let r = receipt, let url = URL(string: r) {
-                            HStack { Label("Attached", systemImage: "checkmark.circle.fill").foregroundStyle(Brand.good); Spacer(); Link("View", destination: url) }
+                            HStack { Label(t("x.attached"), systemImage: "checkmark.circle.fill").foregroundStyle(Brand.good); Spacer(); Link(t("common.view"), destination: url) }
                         }
                         HStack {
-                            Button { camera = true } label: { Label("Camera", systemImage: "camera") }
+                            Button { camera = true } label: { Label(t("x.camera"), systemImage: "camera") }
                                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                             Spacer()
-                            PhotosPicker(selection: $pickerItem, matching: .images) { Label("Photo", systemImage: "photo") }
+                            PhotosPicker(selection: $pickerItem, matching: .images) { Label(t("x.photo"), systemImage: "photo") }
                             Spacer()
                             Button { importingPDF = true } label: { Label("PDF", systemImage: "doc") }
                         }
                         .buttonStyle(.borderless)
-                        if uploading { HStack { ProgressView(); Text("Uploading…").foregroundStyle(.secondary) } }
+                        if uploading { HStack { ProgressView(); Text(t("x.uploading")).foregroundStyle(.secondary) } }
                     }
                 }
                 if editing, expense?["reimbursed"].truthy == true {
-                    Section { Text("This row is marked reimbursed. Changing who paid it clears that tick, because it recorded a repayment to \(expense?["staff"].str ?? "").").font(.footnote).foregroundStyle(Color(hex: 0x78350F)) }
+                    Section { Text(t("x.thisRowIsMarkedReimbursedChanging", "\(expense?["staff"].str ?? "")")).font(.footnote).foregroundStyle(Color(hex: 0x78350F)) }
                 }
                 if editing {
                     Section { Button(t("common.delete"), role: .destructive) { confirmDelete = true }.disabled(busy) }
                 }
             }
-            .navigationTitle(editing ? "Edit \(expense?["ref"].str ?? "")" : "Record expense")
+            .navigationTitle(editing ? t("x.edit", "\(expense?["ref"].str ?? "")") : t("x.recordExpense"))
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(busy)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() }.disabled(busy) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(busy ? t("common.saving") : editing ? t("common.save") : "Record") { Task { await go() } }.disabled(busy || uploading)
+                    Button(busy ? t("common.saving") : editing ? t("common.save") : t("x.record")) { Task { await go() } }.disabled(busy || uploading)
                 }
             }
             .task { await seed() }
@@ -268,7 +268,7 @@ struct ExpenseFormView: View {
             .fileImporter(isPresented: $importingPDF, allowedContentTypes: [.pdf]) { result in
                 if case .success(let url) = result { Task { await uploadPDF(url) } }
             }
-            .confirmationDialog("Delete \(expense?["ref"].str ?? "") for \(Fmt.money(expense?["amountCents"].i ?? 0))? This cannot be undone.", isPresented: $confirmDelete, titleVisibility: .visible) {
+            .confirmationDialog(t("x.deleteForThisCannotBeUndone", "\(expense?["ref"].str ?? "")", "\(Fmt.money(expense?["amountCents"].i ?? 0))"), isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button(t("common.delete"), role: .destructive) { Task { await remove() } }
             }
         }
@@ -295,7 +295,7 @@ struct ExpenseFormView: View {
 
     private func uploadImage(_ img: UIImage) async {
         uploading = true
-        do { let (d, m, n) = try ImageUpload.jpeg(img); receipt = try await API.shared.upload(d, filename: n, mime: m); toast("Receipt attached") }
+        do { let (d, m, n) = try ImageUpload.jpeg(img); receipt = try await API.shared.upload(d, filename: n, mime: m); toast(t("x.receiptAttached")) }
         catch { toast(error.localizedDescription, error: true) }
         uploading = false
     }
@@ -307,13 +307,13 @@ struct ExpenseFormView: View {
         do {
             let d = try Data(contentsOf: url)
             receipt = try await API.shared.upload(d, filename: url.lastPathComponent, mime: "application/pdf")
-            toast("Receipt attached")
+            toast(t("x.receiptAttached"))
         } catch { toast(error.localizedDescription, error: true) }
         uploading = false
     }
 
     private func go() async {
-        if amount.isEmpty { return toast("Enter an amount", error: true) }
+        if amount.isEmpty { return toast(t("x.enterAnAmount"), error: true) }
         busy = true
         // `new Date(f.spentAt).toISOString()` on a date input: UTC midnight of that day.
         let spent = Fmt.utcMidnightISO(Fmt.isoDate(spentAt))
@@ -325,13 +325,13 @@ struct ExpenseFormView: View {
                                    "spentAt": .string(spent), "reimbursable": .bool(reimbursable)]
                 input.set("categoryName", .orOmit(categoryName))
                 try await API.shared.call("expenses.update", input)
-                toast("Expense updated")
+                toast(t("x.expenseUpdated"))
             } else {
                 var input: JSON = ["amountCents": .number(Double(Fmt.toCents(amount))), "spentAt": .string(spent), "reimbursable": .bool(reimbursable)]
                 input.set("categoryName", .orOmit(categoryName)); input.set("vendor", .orOmit(vendor)); input.set("note", .orOmit(note))
                 input.set("jobId", .orOmit(jobId)); input.set("staffId", .orOmit(staffId)); input.set("receiptUrl", receipt.map { .string($0) })
                 try await API.shared.call("expenses.record", input)
-                toast("Expense recorded")
+                toast(t("x.expenseRecorded"))
             }
             await onDone(); dismiss()
         } catch { toast(error.localizedDescription, error: true) }
@@ -341,7 +341,7 @@ struct ExpenseFormView: View {
     private func remove() async {
         guard let e = expense else { return }
         busy = true
-        do { try await API.shared.call("expenses.delete", ["expenseId": .string(e.id)]); toast("Expense deleted"); await onDone(); dismiss() }
+        do { try await API.shared.call("expenses.delete", ["expenseId": .string(e.id)]); toast(t("x.expenseDeleted")); await onDone(); dismiss() }
         catch { toast(error.localizedDescription, error: true) }
         busy = false
     }
@@ -372,14 +372,14 @@ struct PayrollView: View {
             }
             Section {
                 StatGrid {
-                    StatTile(label: "Period earnings", value: Fmt.moneyUI(calc?["grandTotalCents"].i ?? 0))
-                    StatTile(label: "Outstanding payouts", value: Fmt.moneyUI(pending.reduce(0) { $0 + $1["amountCents"].i }), sub: "\(pending.count) pending", tone: .warn)
-                    StatTile(label: "Cleaners", value: "\(calc?["lines"].array.count ?? 0)")
+                    StatTile(label: t("x.periodEarnings"), value: Fmt.moneyUI(calc?["grandTotalCents"].i ?? 0))
+                    StatTile(label: t("x.outstandingPayouts"), value: Fmt.moneyUI(pending.reduce(0) { $0 + $1["amountCents"].i }), sub: "\(pending.count) pending", tone: .warn)
+                    StatTile(label: t("x.cleaners"), value: "\(calc?["lines"].array.count ?? 0)")
                 }
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             LoadErrorView(error: error) { Task { await load() } }
-            Section("Earnings · \(Fmt.date(Fmt.parseISO(fromS) ?? from)) — \(Fmt.date(Fmt.parseISO(toS) ?? to))") {
+            Section(t("x.earnings", "\(Fmt.date(Fmt.parseISO(fromS) ?? from))", "\(Fmt.date(Fmt.parseISO(toS) ?? to))")) {
                 if calc == nil && error == nil { LoadingRow() }
                 else if calc?["lines"].array.isEmpty == true { Text(t("common.empty")).foregroundStyle(.secondary) }
                 ForEach((calc?["lines"].array ?? []).rows(key: "staffId")) { l in
@@ -391,23 +391,23 @@ struct PayrollView: View {
                         }
                         let basis = l["payType"].str == "HOURLY" ? "\(Fmt.moneyUI(l["payRate"].i))/hr"
                             : l["payType"].str == "PER_JOB" ? "\(Fmt.moneyUI(l["payRate"].i))/job"
-                            : "\(numberText(.number(Double(l["payRate"].i) / 100)))% of job value"
-                        Text(basis + (l["fixedJobs"].i > 0 ? " · \(l["fixedJobs"].i) job\(l["fixedJobs"].i > 1 ? "s" : "") at a set amount" : ""))
+                            : t("x.ofJobValue", "\(numberText(.number(Double(l["payRate"].i) / 100)))")
+                        Text(basis + (l["fixedJobs"].i > 0 ? t("x.jobAtASetAmount", "\(l["fixedJobs"].i)", "\(l["fixedJobs"].i > 1 ? "s" : "")") : ""))
                             .font(.caption).foregroundStyle(.secondary)
                         HStack(spacing: 14) {
-                            mini("Hours", numberText(l["hours"]))
-                            mini("Jobs", "\(l["jobsCompleted"].i)")
-                            mini("Earned", Fmt.moneyUI(l["earnedCents"].i))
-                            mini("Reimburse", Fmt.moneyUI(l["reimbursementsCents"].i))
+                            mini(t("x.hours"), numberText(l["hours"]))
+                            mini(t("nav.jobs"), "\(l["jobsCompleted"].i)")
+                            mini(t("x.earned"), Fmt.moneyUI(l["earnedCents"].i))
+                            mini(t("x.reimburse"), Fmt.moneyUI(l["reimbursementsCents"].i))
                         }
-                        Button("Create payout") { creating = l.json }
+                        Button(t("x.createPayout")) { creating = l.json }
                             .buttonStyle(.bordered).controlSize(.small)
                             .disabled(busy == l["staffId"].str || l["totalCents"].i <= 0)
                     }
                     .padding(.vertical, 4)
                 }
             }
-            Section("Payout history") {
+            Section(t("x.payoutHistory")) {
                 if payouts.isEmpty { Text(t("common.empty")).foregroundStyle(.secondary) }
                 ForEach(payouts.rows()) { p in
                     HStack {
@@ -421,8 +421,8 @@ struct PayrollView: View {
                             StatusBadge(status: p["status"].str == "PAID" ? "PAID" : "PENDING")
                         }
                     }
-                    .swipeActions { if p["status"].str == "PENDING" { Button("Mark paid") { paying = p.json }.tint(Brand.good) } }
-                    .contextMenu { if p["status"].str == "PENDING" { Button("Mark paid") { paying = p.json } } }
+                    .swipeActions { if p["status"].str == "PENDING" { Button(t("x.markPaid")) { paying = p.json }.tint(Brand.good) } }
+                    .contextMenu { if p["status"].str == "PENDING" { Button(t("x.markPaid")) { paying = p.json } } }
                 }
             }
         }
@@ -430,11 +430,11 @@ struct PayrollView: View {
         .task(id: "\(fromS)|\(toS)") { await load() }
         .refreshable { await load() }
         .onChange(of: app.refreshTick) { Task { await load() } }
-        .confirmationDialog("Create payout?", isPresented: Binding(get: { creating != nil }, set: { if !$0 { creating = nil } }), titleVisibility: .visible) {
-            Button("Create \(Fmt.money(creating?["totalCents"].i ?? 0)) payout") { if let l = creating { Task { await createPayout(l) } } }
-        } message: { Text("For \(creating?["name"].str ?? ""), \(Fmt.date(from)) — \(Fmt.date(to)).") }
-        .confirmationDialog("Mark this payout paid?", isPresented: Binding(get: { paying != nil }, set: { if !$0 { paying = nil } }), titleVisibility: .visible) {
-            Button("Mark \(Fmt.money(paying?["amountCents"].i ?? 0)) paid") { if let p = paying { Task { await markPaid(p.id) } } }
+        .confirmationDialog(t("x.createPayout2"), isPresented: Binding(get: { creating != nil }, set: { if !$0 { creating = nil } }), titleVisibility: .visible) {
+            Button(t("x.createPayout3", "\(Fmt.money(creating?["totalCents"].i ?? 0))")) { if let l = creating { Task { await createPayout(l) } } }
+        } message: { Text(t("x.for", "\(creating?["name"].str ?? "")", "\(Fmt.date(from))", "\(Fmt.date(to))")) }
+        .confirmationDialog(t("x.markThisPayoutPaid"), isPresented: Binding(get: { paying != nil }, set: { if !$0 { paying = nil } }), titleVisibility: .visible) {
+            Button(t("x.markPaid2", "\(Fmt.money(paying?["amountCents"].i ?? 0))")) { if let p = paying { Task { await markPaid(p.id) } } }
         } message: { Text("\(paying?["ref"].str ?? "") · \(paying?["staff"].str ?? "")") }
     }
 
@@ -454,14 +454,14 @@ struct PayrollView: View {
             // `new Date(from).toISOString()` on a YYYY-MM-DD: UTC midnight.
             try await API.shared.call("payroll.createPayout", ["staffId": l["staffId"], "periodStart": .string(Fmt.utcMidnightISO(fromS)),
                                                                  "periodEnd": .string(Fmt.utcMidnightISO(toS)), "amountCents": l["totalCents"]])
-            toast("Payout created for \(l["name"].str)")
+            toast(t("x.payoutCreatedFor", "\(l["name"].str)"))
             await load()
         } catch { toast(error.localizedDescription, error: true) }
         busy = ""
     }
 
     private func markPaid(_ id: String) async {
-        do { try await API.shared.call("payroll.markPaid", ["payoutId": .string(id)]); toast("Marked paid"); await load() }
+        do { try await API.shared.call("payroll.markPaid", ["payoutId": .string(id)]); toast(t("x.markedPaid")); await load() }
         catch { toast(error.localizedDescription, error: true) }
     }
 }

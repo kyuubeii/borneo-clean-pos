@@ -1,10 +1,12 @@
 import SwiftUI
 import PhotosUI
 
+/// Role, then the dictionary keys for its name and what it can do. Keys rather
+/// than text, so the names follow the language when it is switched.
 private let ROLES: [(String, String, String)] = [
-    ("OWNER", "Owner", "Full access including users and settings"),
-    ("ADMIN", "Admin", "Operations, scheduling and finances"),
-    ("STAFF", "Cleaner", "Own jobs, check-in/out, expenses"),
+    ("OWNER", "x.roleOwner", "x.roleOwnerDesc"),
+    ("ADMIN", "x.roleAdmin", "x.roleAdminDesc"),
+    ("STAFF", "x.roleCleaner", "x.roleCleanerDesc"),
 ]
 
 // MARK: - Users (users/page.tsx)
@@ -20,9 +22,9 @@ struct UsersView: View {
     var body: some View {
         let activeOwners = (data ?? []).filter { $0["role"].str == "OWNER" && $0["active"].truthy }.count
         List {
-            Section("Roles") {
+            Section(t("x.roles")) {
                 ForEach(ROLES, id: \.0) { r in
-                    VStack(alignment: .leading, spacing: 2) { Text(r.1).font(.subheadline.weight(.semibold)); Text(r.2).font(.caption).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: 2) { Text(t(r.1)).font(.subheadline.weight(.semibold)); Text(t(r.2)).font(.caption).foregroundStyle(.secondary) }
                 }
             }
             LoadErrorView(error: error) { Task { await load() } }
@@ -34,23 +36,23 @@ struct UsersView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 6) {
                             Text(u["name"].str).font(.body.weight(.medium))
-                            if u["staffName"].exists { Tag(text: "cleaner") }
-                            if me { Tag(text: "you", bg: Brand.b50, fg: Brand.b600) }
+                            if u["staffName"].exists { Tag(text: t("x.cleaner")) }
+                            if me { Tag(text: t("x.you"), bg: Brand.b50, fg: Brand.b600) }
                             Spacer()
-                            Text("since \(u["createdAt"].date.map(Fmt.date) ?? "")").font(.caption2).foregroundStyle(.secondary)
+                            Text(t("x.since", "\(u["createdAt"].date.map(Fmt.date) ?? "")")).font(.caption2).foregroundStyle(.secondary)
                         }
                         Text(u["email"].str).font(.caption).foregroundStyle(.secondary)
                         HStack {
                             Menu {
                                 ForEach(ROLES, id: \.0) { r in
-                                    Button(r.1) {
-                                        if r.0 != u["role"].str { pendingChange = (u.json, ["role": .string(r.0)], "Change \(u["name"].str) to \(r.1)?") }
+                                    Button(t(r.1)) {
+                                        if r.0 != u["role"].str { pendingChange = (u.json, ["role": .string(r.0)], t("x.changeTo", "\(u["name"].str)", "\(t(r.1))")) }
                                     }
                                 }
-                            } label: { Label(ROLES.first { $0.0 == u["role"].str }?.1 ?? u["role"].str, systemImage: "person.badge.key").font(.caption) }
+                            } label: { Label(ROLES.first { $0.0 == u["role"].str }.map { t($0.1) } ?? u["role"].str, systemImage: "person.badge.key").font(.caption) }
                             Spacer()
-                            Button(u["active"].truthy ? "Deactivate" : "Reactivate") {
-                                pendingChange = (u.json, ["active": .bool(!u["active"].truthy)], "\(u["active"].truthy ? "Deactivate" : "Reactivate") \(u["name"].str)?")
+                            Button(u["active"].truthy ? t("x.deactivate") : t("x.reactivate")) {
+                                pendingChange = (u.json, ["active": .bool(!u["active"].truthy)], "\(u["active"].truthy ? t("x.deactivate") : t("x.reactivate")) \(u["name"].str)?")
                             }
                             .font(.caption).tint(u["active"].truthy ? .secondary : Brand.good)
                             Button(role: .destructive) { doomed = u.json } label: { Image(systemName: "trash") }
@@ -80,7 +82,7 @@ struct UsersView: View {
     private func change(_ u: JSON, _ patch: JSON) async {
         var input = patch
         input.set("userId", .string(u.id))
-        do { try await API.shared.call("users.update", input); toast("User updated"); await load() }
+        do { try await API.shared.call("users.update", input); toast(t("x.userUpdated")); await load() }
         catch { toast(error.localizedDescription, error: true) }
     }
 }
@@ -102,18 +104,18 @@ struct NewUserView: View {
                     TextField(t("common.name"), text: $name)
                     TextField(t("common.email"), text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField(t("auth.password"), text: $password).textContentType(.newPassword)
-                } footer: { Text("Password: at least 6 characters.") }
+                } footer: { Text(t("x.passwordAtLeast6Characters")) }
                 Section {
-                    Picker("Role", selection: $role) { ForEach(ROLES, id: \.0) { Text("\($0.1) — \($0.2)").tag($0.0) } }
+                    Picker(t("x.role"), selection: $role) { ForEach(ROLES, id: \.0) { Text("\(t($0.1)) — \(t($0.2))").tag($0.0) } }
                     if role == "STAFF" {
-                        Picker("Link to cleaner profile (\(t("common.optional")))", selection: $staffId) {
-                            Text("— none —").tag("")
+                        Picker(t("x.linkToCleanerProfile", "\(t("common.optional"))"), selection: $staffId) {
+                            Text(t("x.none")).tag("")
                             ForEach(staff.filter { !$0["userId"].exists }.rows()) { s in Text(s["name"].str).tag(s.id) }
                         }
                     }
                 }
             }
-            .navigationTitle("New user")
+            .navigationTitle(t("x.newUser"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } }
@@ -126,7 +128,7 @@ struct NewUserView: View {
         busy = true
         var input: JSON = ["name": .string(name), "email": .string(email), "password": .string(password), "role": .string(role)]
         input.set("staffId", .orOmit(staffId))
-        do { try await API.shared.call("users.create", input); toast("User created"); await onDone(); dismiss() }
+        do { try await API.shared.call("users.create", input); toast(t("x.userCreated")); await onDone(); dismiss() }
         catch { toast(error.localizedDescription, error: true) }
         busy = false
     }
@@ -146,22 +148,22 @@ struct DeleteUserView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("\(user["name"].str) · \(user["email"].str)").font(.subheadline.weight(.medium))
-                        Text("This removes the account and its login for good. It cannot be undone.\(user["staffName"].nonEmpty.map { " The cleaner profile \"\($0)\" and its job history are kept — only the login is removed." } ?? "") Their audit trail stays under their name.")
+                        Text(t("x.thisRemovesTheAccountAndIts", "\(user["staffName"].nonEmpty.map { t("x.theCleanerProfileAndItsJob", "\($0)") } ?? "")"))
                             .font(.caption)
                     }
                     .foregroundStyle(Color(hex: 0xBE123C))
                     .listRowBackground(Color(hex: 0xFFF1F2))
                 }
-                Section { Text("To block sign-in without losing the account, close this and use Deactivate instead.").font(.footnote).foregroundStyle(.secondary) }
+                Section { Text(t("x.toBlockSignInWithoutLosing")).font(.footnote).foregroundStyle(.secondary) }
                 Section {
                     TextField(user["email"].str, text: $typed).textInputAutocapitalization(.never).autocorrectionDisabled()
-                } header: { Text("Type the email address to confirm") }
+                } header: { Text(t("x.typeTheEmailAddressToConfirm")) }
                 Section {
-                    Button(role: .destructive) { Task { await go() } } label: { HStack { Spacer(); Text(busy ? "Deleting…" : "Delete permanently").bold(); Spacer() } }
+                    Button(role: .destructive) { Task { await go() } } label: { HStack { Spacer(); Text(busy ? t("x.deleting") : t("x.deletePermanently")).bold(); Spacer() } }
                         .disabled(!armed || busy)
                 }
             }
-            .navigationTitle("Delete user permanently")
+            .navigationTitle(t("x.deleteUserPermanently"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } } }
         }
@@ -170,7 +172,7 @@ struct DeleteUserView: View {
         busy = true
         do {
             let r = try await API.shared.call("users.delete", ["userId": .string(user.id)])
-            toast(r["unlinkedStaff"].nonEmpty.map { "\(r["name"].str) deleted — cleaner profile \"\($0)\" kept" } ?? "\(r["name"].str) deleted")
+            toast(r["unlinkedStaff"].nonEmpty.map { t("x.deletedCleanerProfileKept", "\(r["name"].str)", "\($0)") } ?? t("x.deleted", "\(r["name"].str)"))
             await onDone(); dismiss()
         } catch { toast(error.localizedDescription, error: true) }
         busy = false
@@ -187,9 +189,9 @@ struct AuditView: View {
     var body: some View {
         List {
             Section {
-                ChipPicker(options: [("", t("common.all")), ("ui", "Manual"), ("assistant", "AI assistant"), ("system", "System")], selection: $source)
+                ChipPicker(options: [("", t("common.all")), ("ui", t("x.manual")), ("assistant", t("x.aiAssistant")), ("system", t("x.system"))], selection: $source)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-            } footer: { Text("Every action taken in the system, including by the AI assistant") }
+            } footer: { Text(t("x.everyActionTakenInTheSystem")) }
             if data == nil { LoadingRow() }
             else if data?.isEmpty == true { EmptyState(text: t("common.empty")) }
             ForEach((data ?? []).rows()) { a in
@@ -272,71 +274,71 @@ struct SettingsView: View {
     var body: some View {
         Form {
             LoadErrorView(error: error) { Task { await load() } }
-            Section("Business profile") {
-                TextField("Business name", text: bind("business.name"))
-                TextField("Tagline", text: bind("business.tagline"), prompt: Text("Cleaning Services"))
+            Section(t("x.businessProfile")) {
+                TextField(t("x.businessName"), text: bind("business.name"))
+                TextField(t("x.tagline"), text: bind("business.tagline"), prompt: Text("Cleaning Services"))
                 TextField(t("common.email"), text: bind("business.email")).keyboardType(.emailAddress).textInputAutocapitalization(.never)
                 TextField(t("common.phone"), text: bind("business.phone")).keyboardType(.phonePad)
                 TextField(t("common.address"), text: bind("business.address"), axis: .vertical).lineLimit(2...4)
-                TextField("Registration number", text: bind("business.regNo"))
+                TextField(t("x.registrationNumber"), text: bind("business.regNo"))
             }
             Section {
                 HStack(spacing: 12) {
                     Group {
                         if let u = f["business.logoUrl"], !u.isEmpty, let url = URL(string: u) {
                             AsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { ProgressView() }
-                        } else { Text("No logo").font(.caption2).foregroundStyle(.secondary) }
+                        } else { Text(t("x.noLogo")).font(.caption2).foregroundStyle(.secondary) }
                     }
                     .frame(width: 60, height: 60)
                     .background(Brand.ink50, in: .rect(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 8) {
-                        PhotosPicker(selection: $pickerItem, matching: .images) { Text(f["business.logoUrl"]?.isEmpty == false ? "Replace image" : "Upload image") }
-                        if f["business.logoUrl"]?.isEmpty == false { Button("Remove", role: .destructive) { bind("business.logoUrl").wrappedValue = "" } }
+                        PhotosPicker(selection: $pickerItem, matching: .images) { Text(f["business.logoUrl"]?.isEmpty == false ? t("x.replaceImage") : t("x.uploadImage")) }
+                        if f["business.logoUrl"]?.isEmpty == false { Button(t("x.remove"), role: .destructive) { bind("business.logoUrl").wrappedValue = "" } }
                     }
                     .buttonStyle(.borderless).disabled(busy)
                 }
-                TextField("…or paste an image URL", text: bind("business.logoUrl")).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-            } header: { Text("Logo") } footer: { Text("Shown at the top left of the printed document. Leave blank for initials.") }
+                TextField(t("x.orPasteAnImageUrl"), text: bind("business.logoUrl")).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            } header: { Text(t("x.logo")) } footer: { Text(t("x.shownAtTheTopLeftOf")) }
 
             Section {
-                TextField("Bank", text: bind("business.bank"), prompt: Text("AmBank"))
-                TextField("Account name", text: bind("business.accountName"))
-                TextField("Account number", text: bind("business.accountNumber")).keyboardType(.numberPad)
-                TextField("Invoice payment terms", text: bind("invoice.paymentTerms"), prompt: Text("Due immediately upon receipt"))
-                TextField("Quotation payment terms", text: bind("quote.paymentTerms"), prompt: Text("To be agreed upon acceptance"))
-            } header: { Text("Payment details on invoices") } footer: { Text("Printed in the terms row and the payment panel.") }
+                TextField(t("x.bank"), text: bind("business.bank"), prompt: Text("AmBank"))
+                TextField(t("x.accountName"), text: bind("business.accountName"))
+                TextField(t("x.accountNumber"), text: bind("business.accountNumber")).keyboardType(.numberPad)
+                TextField(t("x.invoicePaymentTerms"), text: bind("invoice.paymentTerms"), prompt: Text("Due immediately upon receipt"))
+                TextField(t("x.quotationPaymentTerms"), text: bind("quote.paymentTerms"), prompt: Text("To be agreed upon acceptance"))
+            } header: { Text(t("x.paymentDetailsOnInvoices")) } footer: { Text(t("x.printedInTheTermsRowAnd")) }
 
             Section {
-                LabeledField(label: "Tax rate (basis points)", text: bind("invoice.taxRateBp"), keyboard: .numberPad)
-                LabeledField(label: "Payment terms (days)", text: bind("invoice.dueDays"), keyboard: .numberPad)
-                TextField("Invoice footer", text: bind("invoice.footer"), axis: .vertical).lineLimit(2...4)
-            } header: { Text("Invoice defaults") } footer: { Text("600 = 6% SST") }
+                LabeledField(label: t("x.taxRateBasisPoints"), text: bind("invoice.taxRateBp"), keyboard: .numberPad)
+                LabeledField(label: t("x.paymentTermsDays"), text: bind("invoice.dueDays"), keyboard: .numberPad)
+                TextField(t("x.invoiceFooter"), text: bind("invoice.footer"), axis: .vertical).lineLimit(2...4)
+            } header: { Text(t("x.invoiceDefaults")) } footer: { Text("600 = 6% SST") }
 
             Section {
-                Toggle("Booking confirmations", isOn: toggle("notify.bookingConfirmation"))
-                Toggle("Payment reminders", isOn: toggle("notify.paymentReminders"))
-                NavigationLink(value: Route.notificationPrefs) { Text("Push notifications on this phone") }
-            } header: { Text("Notifications") } footer: { Text("Notifications are delivered in-app. Push to this phone is chosen under Push notifications.") }
+                Toggle(t("x.bookingConfirmations"), isOn: toggle("notify.bookingConfirmation"))
+                Toggle(t("x.paymentReminders"), isOn: toggle("notify.paymentReminders"))
+                NavigationLink(value: Route.notificationPrefs) { Text(t("x.pushNotificationsOnThisPhone")) }
+            } header: { Text(t("x.notifications")) } footer: { Text(t("x.notificationsAreDeliveredInAppPush")) }
 
             Section {
-                Toggle("1 day before", isOn: reminderDay("1"))
-                Toggle("3 days before", isOn: reminderDay("3"))
-            } header: { Text("Booking reminders") } footer: { Text("Sent each morning at about 8am for upcoming bookings. Turn both on for two reminders, or both off for none.") }
+                Toggle(t("x.1DayBefore"), isOn: reminderDay("1"))
+                Toggle(t("x.3DaysBefore"), isOn: reminderDay("3"))
+            } header: { Text(t("x.bookingReminders")) } footer: { Text(t("x.sentEachMorningAtAbout8am")) }
 
             Section {
-                Text(data?["ai.hasKey"] == "true" ? "✓ An OpenRouter API key is configured." : t("ai.noKey"))
+                Text(data?["ai.hasKey"] == "true" ? t("x.anOpenrouterApiKeyIsConfigured") : t("ai.noKey"))
                     .font(.footnote).foregroundStyle(data?["ai.hasKey"] == "true" ? Brand.good : Color(hex: 0x92400E))
                 HStack {
-                    TextField("Model", text: bind("ai.model")).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField(t("x.model"), text: bind("ai.model")).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Menu { ForEach(MODELS, id: \.self) { m in Button(m) { bind("ai.model").wrappedValue = m } } } label: { Image(systemName: "chevron.down.circle") }
                 }
-                SecureField("OpenRouter API key", text: $apiKey, prompt: Text("sk-or-v1-…"))
-            } header: { Text("AI Assistant") } footer: { Text("Any OpenRouter model that supports tool calling. The key is stored server-side and never sent back. Leave blank to keep the current key.") }
+                SecureField(t("x.openrouterApiKey"), text: $apiKey, prompt: Text("sk-or-v1-…"))
+            } header: { Text(t("x.aiAssistant2")) } footer: { Text(t("x.anyOpenrouterModelThatSupportsTool")) }
         }
         .navigationTitle(t("nav.settings"))
         .safeAreaInset(edge: .bottom) {
             HStack {
-                Text(pending == 0 ? "All changes saved" : "\(pending) unsaved change\(pending == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+                Text(pending == 0 ? t("x.allChangesSaved") : t("x.unsavedChange", "\(pending)", "\(pending == 1 ? "" : "s")")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button(busy ? t("common.saving") : t("common.save")) { Task { await save() } }
                     .buttonStyle(.borderedProminent).disabled(busy || pending == 0)
@@ -379,7 +381,7 @@ struct SettingsView: View {
         do {
             try await API.shared.call("settings.update", ["values": .object(values)])
             dirty = []; apiKey = ""
-            toast("Settings saved")
+            toast(t("x.settingsSaved"))
             await load()
         } catch { toast(error.localizedDescription, error: true) }
         busy = false
@@ -391,7 +393,7 @@ struct SettingsView: View {
             let (d, m, n) = try ImageUpload.jpeg(img)
             let url = try await API.shared.upload(d, filename: n, mime: m)
             bind("business.logoUrl").wrappedValue = url
-            toast("Logo uploaded — press Save to keep it")
+            toast(t("x.logoUploadedPressSaveToKeep"))
         } catch { toast(error.localizedDescription, error: true) }
         busy = false
     }
@@ -413,16 +415,16 @@ struct NotificationPrefsView: View {
                 let c = r["config"]
                 let missing = [("APNS_KEY_ID", c["keyId"].bool), ("APNS_TEAM_ID", c["teamId"].bool), ("APNS_KEY", c["key"].bool)]
                     .filter { $0.1 != true }.map(\.0)
-                testResult = "The server has no working Apple key. Missing or incomplete on Vercel: \(missing.joined(separator: ", "))."
+                testResult = t("x.theServerHasNoWorkingApple", "\(missing.joined(separator: ", "))")
                 return
             }
-            if let e = r["error"].string { testResult = "The Apple key on the server could not sign: \(e)"; return }
+            if let e = r["error"].string { testResult = t("x.theAppleKeyOnTheServer", "\(e)"); return }
             let lines = r["results"].array.enumerated().map { n, d -> String in
-                let where_ = d["environment"].str == "sandbox" ? "development build" : "App Store/TestFlight build"
-                return d["status"].int == 200 ? "Phone \(n + 1) (\(where_)): sent ✓"
-                    : "Phone \(n + 1) (\(where_)): Apple refused — \(d["status"].int.map(String.init) ?? "?") \(d["reason"].str)"
+                let where_ = d["environment"].str == "sandbox" ? t("x.developmentBuild") : t("x.appStoreTestflightBuild")
+                return d["status"].int == 200 ? t("x.phoneSent", "\(n + 1)", "\(where_)")
+                    : t("x.phoneAppleRefused", "\(n + 1)", "\(where_)", "\(d["status"].int.map(String.init) ?? "?")", "\(d["reason"].str)")
             }
-            testResult = lines.isEmpty ? "No phone is registered for your account yet." : lines.joined(separator: "\n")
+            testResult = lines.isEmpty ? t("x.noPhoneIsRegisteredForYour") : lines.joined(separator: "\n")
         } catch { testResult = error.localizedDescription }
     }
     var body: some View {
@@ -430,36 +432,36 @@ struct NotificationPrefsView: View {
             Section {
                 switch push.status {
                 case .denied:
-                    Text("Notifications are turned off for Borneo Clean in iPhone Settings.").foregroundStyle(.secondary)
-                    Button("Open Settings") { push.requestAgain() }
+                    Text(t("x.notificationsAreTurnedOffForBorneo")).foregroundStyle(.secondary)
+                    Button(t("x.openSettings")) { push.requestAgain() }
                 case .notDetermined:
-                    Button("Turn on notifications") { push.requestAgain() }
+                    Button(t("x.turnOnNotifications")) { push.requestAgain() }
                 default:
-                    Label(push.registered ? "This phone receives push notifications" : "Connecting to the server…",
+                    Label(push.registered ? t("x.thisPhoneReceivesPushNotifications") : t("x.connectingToTheServer"),
                           systemImage: push.registered ? "checkmark.circle.fill" : "hourglass")
                         .foregroundStyle(push.registered ? Brand.good : .secondary)
                 }
                 if let e = push.lastError { Text(e).font(.caption).foregroundStyle(.red) }
-            } footer: { Text("The bell in the app always shows everything, exactly as on the web. These switches only choose what also pops up on this phone.") }
+            } footer: { Text(t("x.theBellInTheAppAlways")) }
 
             Section {
                 Button { Task { await sendTest() } } label: {
-                    HStack { Text(testing ? "Sending…" : "Send a test notification"); Spacer(); if testing { ProgressView() } }
+                    HStack { Text(testing ? t("x.sending") : t("x.sendATestNotification")); Spacer(); if testing { ProgressView() } }
                 }
                 .disabled(!push.registered || testing)
                 if let testResult { Text(testResult).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
-            } footer: { Text("Sends to your own phones only, and shows what Apple answered if it does not arrive.") }
+            } footer: { Text(t("x.sendsToYourOwnPhonesOnly")) }
 
-            Section("Alert me about") {
+            Section(t("x.alertMeAbout")) {
                 ForEach(PUSH_TYPES) { ty in
                     Toggle(isOn: Binding(get: { push.types.contains(ty.id) }, set: { push.setType(ty.id, on: $0) })) {
-                        VStack(alignment: .leading, spacing: 2) { Text(ty.label); Text(ty.detail).font(.caption).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading, spacing: 2) { Text(t(ty.label)); Text(t(ty.detail)).font(.caption).foregroundStyle(.secondary) }
                     }
                     .disabled(!push.registered)
                 }
             }
         }
-        .navigationTitle("Push notifications")
+        .navigationTitle(t("x.pushNotifications"))
         .task { await push.refreshStatus(); if push.status == .authorized && !push.registered { push.signedIn() } }
     }
 }

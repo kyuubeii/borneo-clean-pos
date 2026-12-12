@@ -10,14 +10,15 @@ struct PushType: Identifiable {
     let detail: String
 }
 
+/// `label` and `detail` are dictionary keys; the screen translates them.
 let PUSH_TYPES: [PushType] = [
-    PushType(id: "BOOKING_CONFIRMED", label: "New bookings", detail: "A booking is created, or an online booking request arrives."),
-    PushType(id: "SCHEDULE_CHANGE", label: "Schedule changes", detail: "A booking or job is moved or cancelled."),
-    PushType(id: "STAFF", label: "Cleaner assignments", detail: "A cleaner is added to a job."),
-    PushType(id: "JOB_COMPLETED", label: "Jobs completed", detail: "A job is marked complete."),
-    PushType(id: "INVOICE", label: "Invoices", detail: "An invoice is created or raised."),
-    PushType(id: "REMINDER", label: "Reminders", detail: "Reminders sent to the team."),
-    PushType(id: "OTHER", label: "Other", detail: "Any other notice from the office."),
+    PushType(id: "BOOKING_CONFIRMED", label: "x.pushBooking", detail: "x.pushBookingDesc"),
+    PushType(id: "SCHEDULE_CHANGE", label: "x.pushSchedule", detail: "x.pushScheduleDesc"),
+    PushType(id: "STAFF", label: "x.pushStaff", detail: "x.pushStaffDesc"),
+    PushType(id: "JOB_COMPLETED", label: "x.pushJobDone", detail: "x.pushJobDoneDesc"),
+    PushType(id: "INVOICE", label: "x.pushInvoice", detail: "x.pushInvoiceDesc"),
+    PushType(id: "REMINDER", label: "x.pushReminder", detail: "x.pushReminderDesc"),
+    PushType(id: "OTHER", label: "x.pushOther", detail: "x.pushOtherDesc"),
 ]
 
 /**

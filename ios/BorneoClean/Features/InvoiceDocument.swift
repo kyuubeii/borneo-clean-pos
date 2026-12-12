@@ -246,7 +246,7 @@ struct DocumentPreview: View {
     var body: some View {
         VStack(spacing: 0) {
             if doc.overflowing {
-                Callout(text: "This document no longer fits the one-page A4 format (up to \(InvoiceDocument.maxLines) lines fit). Printing it will cut off the bottom of the sheet — shorten the descriptions, or split it across two.")
+                Callout(text: t("x.thisDocumentNoLongerFitsThe", "\(InvoiceDocument.maxLines)"))
                     .padding(10)
             }
             DocumentWebView(controller: doc)
@@ -260,7 +260,7 @@ struct DocumentPreview: View {
                 Button { doc.print(jobName: title) } label: { Image(systemName: "printer") }
                     .accessibilityLabel(t("common.print")).disabled(!doc.loaded)
                 Button { shareURL = doc.pdf(named: title) } label: { Image(systemName: "square.and.arrow.up") }
-                    .accessibilityLabel("Share PDF").disabled(!doc.loaded)
+                    .accessibilityLabel(t("x.sharePdf")).disabled(!doc.loaded)
             }
         }
         .sheet(item: Binding(get: { shareURL.map { ShareItem(url: $0) } }, set: { shareURL = $0?.url })) { s in

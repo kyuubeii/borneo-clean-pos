@@ -42,7 +42,7 @@ struct BookingFormView: View {
                     }
                     if cust != nil {
                         Picker(t("common.address"), selection: $addressId) {
-                            Text("Primary address").tag("")
+                            Text(t("x.primaryAddress")).tag("")
                             ForEach((cust?["addresses"].array ?? []).rows()) { a in
                                 Text("\(a["label"].str) — \(a["line1"].str)").tag(a.id)
                             }
@@ -50,7 +50,7 @@ struct BookingFormView: View {
                     }
                 }
 
-                Section("Services") {
+                Section(t("x.services")) {
                     if services.isEmpty && loadError == nil { LoadingRow() }
                     ForEach(services.rows()) { s in
                         let on = picked.contains(s.id)
@@ -61,7 +61,7 @@ struct BookingFormView: View {
                                 Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Brand.b600 : Brand.ink300)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(s["name"].str).foregroundStyle(on ? Brand.b700 : .primary)
-                                    Text("\(Fmt.minsToLabel(s["durationMin"].i))\(s["isAddon"].truthy ? " · add-on" : "")").font(.caption).foregroundStyle(.secondary)
+                                    Text("\(Fmt.minsToLabel(s["durationMin"].i))\(s["isAddon"].truthy ? t("x.addOn") : "")").font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 MoneyText(cents: s["priceCents"].i).font(.subheadline.weight(.medium)).foregroundStyle(on ? Brand.b700 : .secondary)
@@ -73,18 +73,18 @@ struct BookingFormView: View {
 
                 Section {
                     DatePicker("\(t("common.date")) & \(t("common.time").lowercased())", selection: $startAt)
-                    Picker("Repeat", selection: $recurrence) {
+                    Picker(t("x.repeat"), selection: $recurrence) {
                         Text(t("bk.oneTime")).tag("NONE")
                         Text(t("bk.weekly")).tag("WEEKLY")
                         Text(t("bk.fortnightly")).tag("FORTNIGHTLY")
                         Text(t("bk.monthly")).tag("MONTHLY")
                     }
                     if recurrence != "NONE" {
-                        Toggle("Repeat until a date", isOn: $recurUntilSet)
-                        if recurUntilSet { DatePicker("Repeat until", selection: $recurUntil, displayedComponents: .date) }
+                        Toggle(t("x.repeatUntilADate"), isOn: $recurUntilSet)
+                        if recurUntilSet { DatePicker(t("x.repeatUntil"), selection: $recurUntil, displayedComponents: .date) }
                     }
                 } footer: {
-                    if recurrence != "NONE" && !recurUntilSet { Text("Without an end date, repeats are created up to 6 months ahead.") }
+                    if recurrence != "NONE" && !recurUntilSet { Text(t("x.withoutAnEndDateRepeatsAre")) }
                 }
 
                 if duration > 0 {
@@ -106,30 +106,30 @@ struct BookingFormView: View {
                             .buttonStyle(.row)
                             .disabled(!on && (checking || !(a?["available"].truthy ?? false)))
                         }
-                    } header: { Text("Assign cleaners") } footer: {
-                        Text(checking ? "Checking availability…" : avail == nil ? "Availability could not be checked. Save without cleaners or change the time to retry." : "Unavailable cleaners cannot be assigned. You can leave this unassigned.")
+                    } header: { Text(t("x.assignCleaners")) } footer: {
+                        Text(checking ? t("x.checkingAvailability") : avail == nil ? t("x.availabilityCouldNotBeCheckedSave") : t("x.unavailableCleanersCannotBeAssignedYou"))
                     }
                 }
 
                 Section("\(t("job.instructions")) (\(t("common.optional")))") {
-                    TextField("Key with guardhouse, focus on kitchen…", text: $notes, axis: .vertical).lineLimit(2...5)
+                    TextField(t("x.keyWithGuardhouseFocusOnKitchen"), text: $notes, axis: .vertical).lineLimit(2...5)
                 }
 
                 Section {
                     HStack {
-                        Text("\(chosen.count) service\(chosen.count == 1 ? "" : "s") · \(Fmt.minsToLabel(duration))").foregroundStyle(.secondary)
+                        Text(t("x.service", "\(chosen.count)", "\(chosen.count == 1 ? "" : "s")", "\(Fmt.minsToLabel(duration))")).foregroundStyle(.secondary)
                         Spacer()
                         MoneyText(cents: total).font(.headline)
                     }
                 }
             }
-            .navigationTitle("New booking")
+            .navigationTitle(t("x.newBooking"))
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(busy)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() }.disabled(busy) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(busy ? t("common.saving") : "Create") { Task { await submit() } }
+                    Button(busy ? t("common.saving") : t("common.create")) { Task { await submit() } }
                         .disabled(busy || loadError != nil || (checking && !staffIds.isEmpty))
                 }
             }
@@ -162,10 +162,10 @@ struct BookingFormView: View {
     }
 
     private func submit() async {
-        if customerId.isEmpty { return toast("Choose a customer", error: true) }
-        if picked.isEmpty { return toast("Choose at least one service", error: true) }
+        if customerId.isEmpty { return toast(t("x.chooseACustomer"), error: true) }
+        if picked.isEmpty { return toast(t("x.chooseAtLeastOneService"), error: true) }
         if staffIds.contains(where: { id in !(avail?.first { $0["staffId"].str == id }?["available"].truthy ?? false) }) {
-            return toast("Choose available cleaners, or leave this booking unassigned", error: true)
+            return toast(t("x.chooseAvailableCleanersOrLeaveThis"), error: true)
         }
         busy = true
         var input: JSON = ["customerId": .string(customerId), "startAt": .string(Fmt.iso(Fmt.toMinute(startAt))),
@@ -181,7 +181,7 @@ struct BookingFormView: View {
         do {
             let r = try await API.shared.call("bookings.create", input)
             let extra = r["recurringCreated"].i
-            toast("Booking \(r["booking"]["ref"].str) created\(extra > 0 ? " + \(extra) repeats" : "")")
+            toast(t("x.bookingCreated", "\(r["booking"]["ref"].str)", "\(extra > 0 ? t("x.repeats", "\(extra)") : "")"))
             onDone(); dismiss()
         } catch { toast(error.localizedDescription, error: true) }
         busy = false
@@ -217,7 +217,7 @@ struct BookingsView: View {
         let manage = app.user?.can(ADMIN_UP) == true
         List {
             Section {
-                ChipPicker(options: [("upcoming", "Upcoming"), ("all", "All")], selection: $scope)
+                ChipPicker(options: [("upcoming", t("x.upcoming")), ("all", t("common.all"))], selection: $scope)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             LoadErrorView(error: error) { Task { await load() } }
@@ -249,27 +249,27 @@ struct BookingsView: View {
             if let data, !data.isEmpty || page > 0 {
                 Section {
                     HStack {
-                        Button("Previous") { page -= 1 }.disabled(page == 0 || loading)
+                        Button(t("x.previous")) { page -= 1 }.disabled(page == 0 || loading)
                         Spacer()
-                        Text("Page \(page + 1) · Sorting applies to this page").font(.caption2).foregroundStyle(.secondary)
+                        Text(t("x.pageSortingAppliesToThisPage", "\(page + 1)")).font(.caption2).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Next") { page += 1 }.disabled(loading || data.count < 50)
+                        Button(t("x.next")) { page += 1 }.disabled(loading || data.count < 50)
                     }
                     .buttonStyle(.borderless)
                 }
             }
         }
-        .searchable(text: $query, prompt: "Search reference or customer…")
+        .searchable(text: $query, prompt: t("x.searchReferenceOrCustomer"))
         .navigationTitle(t("nav.bookings"))
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Menu {
-                    Picker("Sort", selection: $sort) {
-                        Text("Ref").tag(SortKey.ref); Text(t("common.customer")).tag(SortKey.customer)
+                    Picker(t("x.sort"), selection: $sort) {
+                        Text(t("x.ref")).tag(SortKey.ref); Text(t("common.customer")).tag(SortKey.customer)
                         Text(t("common.date")).tag(SortKey.date); Text(t("common.total")).tag(SortKey.total)
                         Text(t("common.status")).tag(SortKey.status)
                     }
-                    Picker("Direction", selection: $dir) { Text("Ascending").tag(1); Text("Descending").tag(-1) }
+                    Picker(t("x.direction"), selection: $dir) { Text(t("x.ascending")).tag(1); Text(t("x.descending")).tag(-1) }
                 } label: { Image(systemName: "arrow.up.arrow.down") }
                 Button { showFilters = true } label: {
                     Image(systemName: (status.isEmpty && from == nil && to == nil) ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
@@ -286,10 +286,10 @@ struct BookingsView: View {
         .sheet(isPresented: $creating) { BookingFormView(onDone: { Task { await load() } }) }
         .sheet(isPresented: $showFilters) { filters }
         .sheet(item: Binding(get: { deleting.map { Row($0) } }, set: { deleting = $0?.json })) { r in
-            ConfirmDeleteSheet(title: "Delete booking record permanently", action: "bookings.delete", input: ["bookingId": .string(r.id)],
-                               confirmText: r["ref"].str, confirmLabel: "the booking reference",
-                               message: "Booking \(r["ref"].str) for \(r["customer"]["name"].str), its services and its job are removed for good. This cannot be undone and the booking will no longer appear in any report.\n\nIt is refused once the job has been invoiced, has time logged against it, has started, or heads a recurring series — cancel it instead in those cases.",
-                               alternative: "Cancelling keeps the record and the reason, which is usually what you want. Use this only for a booking taken in error.",
+            ConfirmDeleteSheet(title: t("x.deleteBookingRecordPermanently"), action: "bookings.delete", input: ["bookingId": .string(r.id)],
+                               confirmText: r["ref"].str, confirmLabel: t("x.theBookingReference"),
+                               message: t("x.bookingForItsServicesAndIts", "\(r["ref"].str)", "\(r["customer"]["name"].str)"),
+                               alternative: t("x.cancellingKeepsTheRecordAndThe"),
                                onDone: { Task { await load() } })
         }
     }
@@ -301,11 +301,11 @@ struct BookingsView: View {
                     Text("\(t("common.all")) \(t("common.status").lowercased())").tag("")
                     ForEach(["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED"], id: \.self) { Text(t("bk.status.\($0)")).tag($0) }
                 }
-                Section("Dates") {
+                Section(t("x.dates")) {
                     OptionalDatePicker(label: t("common.from"), date: $from)
                     OptionalDatePicker(label: t("common.to"), date: $to)
                 }
-                Button("Clear filters") { status = ""; from = nil; to = nil }
+                Button(t("x.clearFilters")) { status = ""; from = nil; to = nil }
             }
             .navigationTitle(t("common.filter"))
             .navigationBarTitleDisplayMode(.inline)
@@ -359,7 +359,7 @@ struct OptionalDatePicker: View {
                 Button { date = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain)
             }
         } else {
-            Button { date = Date() } label: { HStack { Text(label).foregroundStyle(.primary); Spacer(); Text("Any").foregroundStyle(.secondary) } }
+            Button { date = Date() } label: { HStack { Text(label).foregroundStyle(.primary); Spacer(); Text(t("x.any")).foregroundStyle(.secondary) } }
         }
     }
 }
@@ -388,14 +388,14 @@ struct BookingDetailView: View {
                     KV(k: "\(t("common.date")) & \(t("common.time").lowercased())", v: b["startAt"].date.map(Fmt.dateTime) ?? "")
                     KV(k: t("common.duration"), v: Fmt.minsToLabel(b["durationMin"].i))
                     NavigationLink(value: Route.customer(b["customerId"].str)) { KV(k: t("common.customer"), v: b["customer"]["name"].str, tone: Brand.b600) }
-                    let addr = b["address"].exists ? [b["address"]["line1"], b["address"]["city"]].compactMap(\.nonEmpty).joined(separator: ", ") : "—"
-                    if addr != "—" { Button { openMaps(addr) } label: { KV(k: t("common.address"), v: addr) }.buttonStyle(.row) }
+                    let addr = b["address"].exists ? addressLine(b["address"]) : ""
+                    if !addr.isEmpty { AddressMenu(address: addr, mapUrl: b["address"]["mapUrl"].nonEmpty) { KV(k: t("common.address"), v: addr, tone: Brand.b600) } }
                     else { KV(k: t("common.address"), v: "—") }
                 }
                 if let n = b["notes"].nonEmpty { Section(t("job.instructions")) { Text(n).font(.subheadline) } }
                 if let r = b["cancelReason"].nonEmpty { Section { Text(r).font(.subheadline).foregroundStyle(.red) } }
 
-                Section("Services") {
+                Section(t("x.services")) {
                     ForEach(b["items"].array.rows()) { i in
                         HStack {
                             Text("\(i["name"].str)\(i["qty"].i > 1 ? " ×\(i["qty"].i)" : "")").foregroundStyle(.secondary)
@@ -406,7 +406,7 @@ struct BookingDetailView: View {
                     HStack { Text(t("common.total")).font(.body.weight(.medium)); Spacer(); MoneyText(cents: bookingTotal(b)).font(.headline) }
                 }
                 if b["job"].exists {
-                    Section { NavigationLink(value: Route.job(b["job"]["id"].str)) { Label("View job \(b["job"]["ref"].str)", systemImage: "briefcase") } }
+                    Section { NavigationLink(value: Route.job(b["job"]["id"].str)) { Label(t("x.viewJob", "\(b["job"]["ref"].str)"), systemImage: "briefcase") } }
                 }
             }
         }
@@ -449,9 +449,9 @@ struct BookingRescheduleSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("New date & time", selection: $when)
-                TextField("Reason (\(t("common.optional")))", text: $reason)
-                Section { Text("Only this visit moves. A recurring series keeps its other dates.").font(.footnote).foregroundStyle(.secondary) }
+                DatePicker(t("x.newDateTime"), selection: $when)
+                TextField(t("x.reason", "\(t("common.optional"))"), text: $reason)
+                Section { Text(t("x.onlyThisVisitMovesARecurring")).font(.footnote).foregroundStyle(.secondary) }
             }
             .navigationTitle(t("bk.reschedule"))
             .navigationBarTitleDisplayMode(.inline)
@@ -467,7 +467,7 @@ struct BookingRescheduleSheet: View {
         busy = true
         var input: JSON = ["bookingId": .string(booking.id), "startAt": .string(Fmt.iso(Fmt.toMinute(when)))]
         input.set("reason", .orOmit(reason))
-        do { try await API.shared.call("bookings.reschedule", input); toast("Booking rescheduled"); onDone(); dismiss() }
+        do { try await API.shared.call("bookings.reschedule", input); toast(t("x.bookingRescheduled")); onDone(); dismiss() }
         catch { toast(error.localizedDescription, error: true) }
         busy = false
     }
@@ -484,9 +484,9 @@ struct BookingCancelSheet: View {
         let recurring = (booking["recurrence"].nonEmpty.map { $0 != "NONE" } ?? false) || booking["parentId"].exists
         NavigationStack {
             Form {
-                Text("Cancel booking \(booking["ref"].str) for \(booking["customer"]["name"].str)?")
-                TextField("Reason (\(t("common.optional")))", text: $reason)
-                if recurring { Toggle("Also cancel all remaining future visits in this series", isOn: $whole) }
+                Text(t("x.cancelBookingFor", "\(booking["ref"].str)", "\(booking["customer"]["name"].str)"))
+                TextField(t("x.reason", "\(t("common.optional"))"), text: $reason)
+                if recurring { Toggle(t("x.alsoCancelAllRemainingFutureVisits"), isOn: $whole) }
                 Section {
                     Button(role: .destructive) { Task { await go() } } label: { HStack { Spacer(); Text(t("bk.cancelBooking")).bold(); Spacer() } }
                         .disabled(busy)
@@ -502,7 +502,7 @@ struct BookingCancelSheet: View {
         busy = true
         var input: JSON = ["bookingId": .string(booking.id), "wholeSeries": .bool(whole)]
         input.set("reason", .orOmit(reason))
-        do { try await API.shared.call("bookings.cancel", input); toast("Booking cancelled"); onDone(); dismiss() }
+        do { try await API.shared.call("bookings.cancel", input); toast(t("x.bookingCancelled")); onDone(); dismiss() }
         catch { toast(error.localizedDescription, error: true) }
         busy = false
     }
@@ -525,19 +525,19 @@ struct BookingEditSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledField(label: "\(t("common.duration")) (minutes)", text: $durationMin, keyboard: .numberPad)
+                    LabeledField(label: t("x.minutes", "\(t("common.duration"))"), text: $durationMin, keyboard: .numberPad)
                     Picker(t("common.status"), selection: $status) {
                         ForEach(["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED"], id: \.self) { Text(t("bk.status.\($0)")).tag($0) }
                     }
                     Picker(t("common.address"), selection: $addressId) {
-                        Text("— none —").tag("")
+                        Text(t("x.none")).tag("")
                         ForEach(addresses.rows()) { a in Text([a["label"], a["line1"]].compactMap(\.nonEmpty).joined(separator: " · ")).tag(a.id) }
                     }
                 }
                 Section(t("job.instructions")) { TextField(t("job.instructions"), text: $notes, axis: .vertical).lineLimit(2...5) }
-                Section("Internal notes") { TextField("Internal notes", text: $internalNotes, axis: .vertical).lineLimit(2...5) }
+                Section(t("job.internalNotes")) { TextField(t("job.internalNotes"), text: $internalNotes, axis: .vertical).lineLimit(2...5) }
                 Section {
-                    Text("Date and time are changed with Reschedule." + (booking["job"].exists ? " The amount is corrected on job \(booking["job"]["ref"].str), so the invoice moves with it." : ""))
+                    Text(t("x.dateAndTimeAreChangedWith") + (booking["job"].exists ? t("x.theAmountIsCorrectedOnJob", "\(booking["job"]["ref"].str)") : ""))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -562,7 +562,7 @@ struct BookingEditSheet: View {
         var input: JSON = ["bookingId": .string(booking.id), "durationMin": .number(Double(duration)), "status": .string(status),
                            "notes": .string(notes), "internalNotes": .string(internalNotes)]
         input.set("addressId", .orOmit(addressId))
-        do { try await API.shared.call("bookings.update", input); toast("Booking updated"); onDone(); dismiss() }
+        do { try await API.shared.call("bookings.update", input); toast(t("x.bookingUpdated")); onDone(); dismiss() }
         catch { toast(error.localizedDescription, error: true) }
         busy = false
     }

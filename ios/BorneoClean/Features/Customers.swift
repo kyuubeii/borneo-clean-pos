@@ -26,14 +26,14 @@ struct CustomerPicker: View {
                         if let c = s["company"].nonEmpty { Text(c).font(.caption).foregroundStyle(.secondary) }
                     }
                     Spacer()
-                    if !disabled { Button("Change") { searching = true }.font(.subheadline).buttonStyle(.borderless) }
+                    if !disabled { Button(t("x.change")) { searching = true }.font(.subheadline).buttonStyle(.borderless) }
                 }
             } else if !customerId.isEmpty {
                 if let error { LoadErrorView(error: error) { Task { await loadSelected() } } }
-                else { HStack { Text("Loading selected customer…").foregroundStyle(.secondary); Spacer(); ProgressView() } }
+                else { HStack { Text(t("x.loadingSelectedCustomer")).foregroundStyle(.secondary); Spacer(); ProgressView() } }
             } else if !disabled {
                 Button { searching = true } label: {
-                    HStack { Label("Choose customer…", systemImage: "person.crop.circle.badge.plus"); Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary) }
+                    HStack { Label(t("x.chooseCustomer"), systemImage: "person.crop.circle.badge.plus"); Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary) }
                 }
             }
         }
@@ -67,10 +67,10 @@ struct CustomerSearchSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Button { creating = true } label: { Label("New customer", systemImage: "plus") }
+                Button { creating = true } label: { Label(t("x.newCustomer"), systemImage: "plus") }
                 if let error { LoadErrorView(error: error) { Task { await search() } } }
                 if results == nil && error == nil { LoadingRow() }
-                else if results?.isEmpty == true { Text("No matching customers.").foregroundStyle(.secondary) }
+                else if results?.isEmpty == true { Text(t("x.noMatchingCustomers")).foregroundStyle(.secondary) }
                 ForEach((results ?? []).rows()) { c in
                     Button { onPick(c.id); dismiss() } label: {
                         VStack(alignment: .leading, spacing: 2) {
@@ -81,7 +81,7 @@ struct CustomerSearchSheet: View {
                     }
                 }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search name, phone or company…")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: t("x.searchNamePhoneOrCompany"))
             .navigationTitle(t("common.customer"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } } }
@@ -128,22 +128,22 @@ struct CustomerFormView: View {
                     TextField(t("common.name"), text: $name).textContentType(.name)
                     TextField(t("common.phone"), text: $phone).keyboardType(.phonePad).textContentType(.telephoneNumber)
                     TextField(t("common.email"), text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("Company (\(t("common.optional")))", text: $company)
+                    TextField(t("x.company", "\(t("common.optional"))"), text: $company)
                 }
                 if initial == nil {
                     Section(t("common.address")) {
                         TextField(t("common.address"), text: $line1).textContentType(.fullStreetAddress)
-                        TextField("City", text: $city)
+                        TextField(t("x.city"), text: $city)
                     }
                 }
                 Section(t("common.notes")) {
                     TextField(t("common.notes"), text: $notes, axis: .vertical).lineLimit(2...5)
                 }
                 if initial != nil {
-                    Section { Text("Emptying a box clears it. Service addresses are managed further down this customer’s page.").font(.footnote).foregroundStyle(.secondary) }
+                    Section { Text(t("x.emptyingABoxClearsItService")).font(.footnote).foregroundStyle(.secondary) }
                 }
             }
-            .navigationTitle(initial.map { "Edit \($0["name"].str)" } ?? "\(t("common.new")) \(t("common.customer").lowercased())")
+            .navigationTitle(initial.map { t("x.edit", "\($0["name"].str)") } ?? "\(t("common.new")) \(t("common.customer").lowercased())")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } }
@@ -163,7 +163,7 @@ struct CustomerFormView: View {
     }
 
     private func save() async {
-        if name.trimmingCharacters(in: .whitespaces).isEmpty { return toast("Name is required", error: true) }
+        if name.trimmingCharacters(in: .whitespaces).isEmpty { return toast(t("x.nameIsRequired"), error: true) }
         busy = true
         do {
             if let i = initial {
@@ -172,7 +172,7 @@ struct CustomerFormView: View {
                     "customerId": .string(i.id), "name": .string(name.trimmingCharacters(in: .whitespaces)),
                     "phone": .string(phone), "email": .string(email), "company": .string(company), "notes": .string(notes),
                 ])
-                toast("Customer updated")
+                toast(t("x.customerUpdated"))
                 onDone(c)
             } else {
                 var input: JSON = ["name": .string(name.trimmingCharacters(in: .whitespaces))]
@@ -180,7 +180,7 @@ struct CustomerFormView: View {
                 input.set("company", .orOmit(company)); input.set("notes", .orOmit(notes))
                 if !line1.isEmpty { input.set("address", ["label": "Home", "line1": .string(line1), "city": .string(city)]) }
                 let c = try await API.shared.call("customers.create", input)
-                toast("Customer created")
+                toast(t("x.customerCreated"))
                 onDone(c)
             }
             dismiss()
@@ -202,6 +202,7 @@ struct AddressFormView: View {
     @State private var state = "Sarawak"
     @State private var postcode = ""
     @State private var accessNotes = ""
+    @State private var mapUrl = ""
     @State private var isPrimary = false
     @State private var busy = false
 
@@ -209,25 +210,29 @@ struct AddressFormView: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledField(label: "Label", text: $label, placeholder: "Home, Office, Shop lot…")
+                    LabeledField(label: t("x.label"), text: $label, placeholder: t("x.homeOfficeShopLot"))
                     TextField(t("common.address"), text: $line1).textContentType(.streetAddressLine1)
-                    TextField("Address line 2 (\(t("common.optional")))", text: $line2).textContentType(.streetAddressLine2)
-                    LabeledField(label: "City", text: $city)
-                    LabeledField(label: "State", text: $state)
-                    LabeledField(label: "Postcode", text: $postcode, keyboard: .numberPad)
+                    TextField(t("x.addressLine2", "\(t("common.optional"))"), text: $line2).textContentType(.streetAddressLine2)
+                    LabeledField(label: t("x.city"), text: $city)
+                    LabeledField(label: t("x.state"), text: $state)
+                    LabeledField(label: t("x.postcode"), text: $postcode, keyboard: .numberPad)
                 }
                 Section {
-                    TextField("Access notes", text: $accessNotes, axis: .vertical).lineLimit(2...4)
-                } footer: { Text("Gate code, where the key is, which dog bites.") }
+                    TextField(t("x.accessNotes"), text: $accessNotes, axis: .vertical).lineLimit(2...4)
+                } footer: { Text(t("x.gateCodeWhereTheKeyIs")) }
+                Section {
+                    TextField("\(t("addr.mapLink")) (\(t("common.optional")))", text: $mapUrl, axis: .vertical)
+                        .lineLimit(1...3).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                } footer: { Text(t("addr.mapLinkHint")) }
                 Section {
                     if initial?["isPrimary"].truthy == true {
-                        Text("This is the primary address. To move that, tick the box on the one that should have it.").font(.footnote).foregroundStyle(.secondary)
+                        Text(t("x.thisIsThePrimaryAddressTo")).font(.footnote).foregroundStyle(.secondary)
                     } else {
-                        Toggle("Make this the primary address", isOn: $isPrimary)
+                        Toggle(t("x.makeThisThePrimaryAddress"), isOn: $isPrimary)
                     }
                 }
             }
-            .navigationTitle(initial.map { "Edit \($0["label"].str)" } ?? "Add a service address")
+            .navigationTitle(initial.map { t("x.edit", "\($0["label"].str)") } ?? t("x.addAServiceAddress"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } }
@@ -239,31 +244,31 @@ struct AddressFormView: View {
                 if let i = initial {
                     label = i["label"].nonEmpty ?? "Site"; line1 = i["line1"].str; line2 = i["line2"].str
                     city = i["city"].str; state = i["state"].str; postcode = i["postcode"].str
-                    accessNotes = i["accessNotes"].str; isPrimary = i["isPrimary"].truthy
+                    accessNotes = i["accessNotes"].str; mapUrl = i["mapUrl"].str; isPrimary = i["isPrimary"].truthy
                 }
             }
         }
     }
 
     private func save() async {
-        if line1.trimmingCharacters(in: .whitespaces).isEmpty { return toast("The street address is required", error: true) }
-        if label.trimmingCharacters(in: .whitespaces).isEmpty { return toast("Give the address a label, e.g. Home or Office", error: true) }
+        if line1.trimmingCharacters(in: .whitespaces).isEmpty { return toast(t("x.theStreetAddressIsRequired"), error: true) }
+        if label.trimmingCharacters(in: .whitespaces).isEmpty { return toast(t("x.giveTheAddressALabelE"), error: true) }
         busy = true
         do {
             if let i = initial {
                 var input: JSON = ["addressId": .string(i.id), "label": .string(label.trimmingCharacters(in: .whitespaces)),
                                    "line1": .string(line1.trimmingCharacters(in: .whitespaces)), "line2": .string(line2),
-                                   "city": .string(city), "state": .string(state), "postcode": .string(postcode), "accessNotes": .string(accessNotes)]
+                                   "city": .string(city), "state": .string(state), "postcode": .string(postcode), "accessNotes": .string(accessNotes), "mapUrl": .string(mapUrl)]
                 if isPrimary && !i["isPrimary"].truthy { input.set("isPrimary", true) }
                 try await API.shared.call("customers.updateAddress", input)
-                toast("Address updated")
+                toast(t("x.addressUpdated"))
             } else {
                 var input: JSON = ["customerId": .string(customerId), "label": .string(label.trimmingCharacters(in: .whitespaces)),
                                    "line1": .string(line1.trimmingCharacters(in: .whitespaces)), "isPrimary": .bool(isPrimary)]
                 input.set("line2", .orOmit(line2)); input.set("city", .orOmit(city)); input.set("state", .orOmit(state))
-                input.set("postcode", .orOmit(postcode)); input.set("accessNotes", .orOmit(accessNotes))
+                input.set("postcode", .orOmit(postcode)); input.set("accessNotes", .orOmit(accessNotes)); input.set("mapUrl", .orOmit(mapUrl))
                 try await API.shared.call("customers.addAddress", input)
-                toast("Address added")
+                toast(t("x.addressAdded"))
             }
             onDone(); dismiss()
         } catch { toast(humanError(error.localizedDescription), error: true) }
@@ -310,7 +315,7 @@ struct CustomersView: View {
                 .swipeActions(edge: .trailing) {
                     if canDelete { Button(t("common.delete"), role: .destructive) { deleting = c.json }.tint(.red) }
                     if canEdit {
-                        Button(c["active"].bool == false ? "Reactivate" : "Deactivate") { Task { await setActive(c.json, c["active"].bool == false) } }.tint(.orange)
+                        Button(c["active"].bool == false ? t("x.reactivate") : t("x.deactivate")) { Task { await setActive(c.json, c["active"].bool == false) } }.tint(.orange)
                     }
                 }
                 .swipeActions(edge: .leading) {
@@ -332,10 +337,10 @@ struct CustomersView: View {
             CustomerFormView(initial: r.json) { _ in Task { await load() } }
         }
         .sheet(item: Binding(get: { deleting.map { Row($0) } }, set: { deleting = $0?.json })) { r in
-            ConfirmDeleteSheet(title: "Delete customer permanently", action: "customers.delete", input: ["customerId": .string(r.id)],
-                               confirmText: r["name"].str, confirmLabel: "the customer’s name",
-                               message: "\(r["name"].str) and their saved addresses are removed for good. This cannot be undone.\n\nIt only works for a customer with no bookings, jobs or invoices. Once there is any history, the record has to stay so past work and takings still add up.",
-                               alternative: "To stop them appearing on new bookings without losing anything, close this and use Deactivate.",
+            ConfirmDeleteSheet(title: t("x.deleteCustomerPermanently"), action: "customers.delete", input: ["customerId": .string(r.id)],
+                               confirmText: r["name"].str, confirmLabel: t("x.theCustomerSName"),
+                               message: t("x.andTheirSavedAddressesAreRemoved", "\(r["name"].str)"),
+                               alternative: t("x.toStopThemAppearingOnNew"),
                                onDone: { Task { await load() } })
         }
     }
@@ -351,7 +356,7 @@ struct CustomersView: View {
         busyId = c.id
         do {
             try await API.shared.call("customers.update", ["customerId": .string(c.id), "active": .bool(active)])
-            toast(active ? "\(c["name"].str) reactivated" : "\(c["name"].str) deactivated — history kept")
+            toast(active ? t("x.reactivated", "\(c["name"].str)") : t("x.deactivatedHistoryKept", "\(c["name"].str)"))
             await load()
         } catch { toast(humanError(error.localizedDescription), error: true) }
         busyId = nil
@@ -379,32 +384,32 @@ struct CustomerDetailView: View {
             if c == nil && error == nil { LoadingRow() }
             if let c {
                 if c["active"].bool == false {
-                    Callout(text: "Deactivated. Everything here is kept, but this customer no longer appears when you start a new booking or quote.", tone: .normal)
+                    Callout(text: t("x.deactivatedEverythingHereIsKeptBut"), tone: .normal)
                         .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
-                Section("Contact") {
+                Section(t("x.contact")) {
                     if let p = c["phone"].nonEmpty {
-                        Button { call(p) } label: { KV(k: t("common.phone"), v: p, tone: Brand.b600) }
+                        PhoneMenu(phone: p) { KV(k: t("common.phone"), v: p, tone: Brand.b600) }
                     } else { KV(k: t("common.phone"), v: "—") }
                     KV(k: t("common.email"), v: c["email"].nonEmpty ?? "—")
-                    KV(k: "Customer since", v: c["createdAt"].date.map(Fmt.date) ?? "—")
-                    KV(k: "Lifetime paid", v: Fmt.moneyUI(totalPaid(c)))
+                    KV(k: t("x.customerSince"), v: c["createdAt"].date.map(Fmt.date) ?? "—")
+                    KV(k: t("x.lifetimePaid"), v: Fmt.moneyUI(totalPaid(c)))
                     KV(k: t("dash.outstanding"), v: Fmt.moneyUI(outstanding(c)), tone: outstanding(c) > 0 ? Brand.warn : nil)
                     if let n = c["notes"].nonEmpty { Text(n).font(.footnote).foregroundStyle(.secondary) }
                 }
 
                 Section {
                     let addresses = c["addresses"].array.sorted { ($0["isPrimary"].truthy ? 1 : 0) > ($1["isPrimary"].truthy ? 1 : 0) }
-                    if addresses.isEmpty { Text("No address on file yet").foregroundStyle(.secondary) }
+                    if addresses.isEmpty { Text(t("x.noAddressOnFileYet")).foregroundStyle(.secondary) }
                     ForEach(addresses.rows()) { a in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
                                 Text(a["label"].str).font(.subheadline.weight(.semibold))
-                                if a["isPrimary"].truthy { Tag(text: "Primary", bg: Brand.b50, fg: Brand.b600) }
+                                if a["isPrimary"].truthy { Tag(text: t("x.primary"), bg: Brand.b50, fg: Brand.b600) }
+                                if a["mapUrl"].nonEmpty != nil { Tag(text: t("addr.pin"), bg: Brand.b50, fg: Brand.b600) }
                             }
                             let line = [a["line1"], a["line2"], a["city"], a["postcode"], a["state"]].compactMap(\.nonEmpty).joined(separator: ", ")
-                            Button { openMaps(line) } label: { Text(line).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading) }
-                                .buttonStyle(.row)
+                            AddressMenu(address: addressLine(a.json), mapUrl: a["mapUrl"].nonEmpty) { Text(line).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading) }
                             if let n = a["accessNotes"].nonEmpty { Label(n, systemImage: "key").font(.caption).foregroundStyle(.secondary) }
                         }
                         .swipeActions(edge: .trailing) {
@@ -415,16 +420,16 @@ struct CustomerDetailView: View {
                         }
                         .contextMenu {
                             if canEdit {
-                                if !a["isPrimary"].truthy { Button("Make primary") { Task { await makePrimary(a.json) } } }
+                                if !a["isPrimary"].truthy { Button(t("x.makePrimary")) { Task { await makePrimary(a.json) } } }
                                 Button(t("common.edit")) { editingAddress = a.json }
-                                Button("Remove", role: .destructive) { deletingAddress = a.json }
+                                Button(t("x.remove"), role: .destructive) { deletingAddress = a.json }
                             }
                         }
                         .opacity(busyId == a.id ? 0.5 : 1)
                     }
                 } header: {
-                    HStack { Text("Service addresses"); Spacer(); if canEdit { Button(t("common.add")) { addingAddress = true }.font(.caption) } }
-                } footer: { if canEdit && !c["addresses"].array.isEmpty { Text("Swipe or press and hold an address to edit it or make it primary.") } }
+                    HStack { Text(t("x.serviceAddresses")); Spacer(); if canEdit { Button(t("common.add")) { addingAddress = true }.font(.caption) } }
+                } footer: { if canEdit && !c["addresses"].array.isEmpty { Text(t("x.swipeOrPressAndHoldAn")) } }
 
                 Section("\(t("nav.jobs")) (\(c["jobs"].array.count))") {
                     if c["jobs"].array.isEmpty { Text(t("common.empty")).foregroundStyle(.secondary) }
@@ -472,9 +477,9 @@ struct CustomerDetailView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button { editing = true } label: { Label(t("common.edit"), systemImage: "pencil") }
-                        Button { newBooking = true } label: { Label("New booking", systemImage: "calendar.badge.plus") }
+                        Button { newBooking = true } label: { Label(t("x.newBooking"), systemImage: "calendar.badge.plus") }
                         Button { Task { await setActive(c["active"].bool == false) } } label: {
-                            Label(c["active"].bool == false ? "Reactivate" : "Deactivate", systemImage: c["active"].bool == false ? "arrow.uturn.backward" : "pause.circle")
+                            Label(c["active"].bool == false ? t("x.reactivate") : t("x.deactivate"), systemImage: c["active"].bool == false ? "arrow.uturn.backward" : "pause.circle")
                         }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
@@ -488,8 +493,8 @@ struct CustomerDetailView: View {
             AddressFormView(customerId: id, initial: r.json) { Task { await load() } }
         }
         .sheet(item: Binding(get: { deletingAddress.map { Row($0) } }, set: { deletingAddress = $0?.json })) { r in
-            ConfirmDeleteSheet(title: "Remove this address", action: "customers.deleteAddress", input: ["addressId": .string(r.id)], verb: "Remove",
-                               message: "\(r["label"].str) — \(r["line1"].str) — is removed from \(c?["name"].str ?? "")’s record.\n\nIt only works while nothing points at it. Once a booking or a job has happened there, the address has to stay so past work still says where it was done — edit it instead.",
+            ConfirmDeleteSheet(title: t("x.removeThisAddress"), action: "customers.deleteAddress", input: ["addressId": .string(r.id)], removes: true,
+                               message: t("x.isRemovedFromSRecordN", "\(r["label"].str)", "\(r["line1"].str)", "\(c?["name"].str ?? "")"),
                                onDone: { Task { await load() } })
         }
     }
@@ -522,7 +527,7 @@ struct CustomerDetailView: View {
         busyId = a.id
         do {
             try await API.shared.call("customers.updateAddress", ["addressId": .string(a.id), "isPrimary": true])
-            toast("\(a["label"].str) is now the primary address")
+            toast(t("x.isNowThePrimaryAddress", "\(a["label"].str)"))
             await load()
         } catch { toast(humanError(error.localizedDescription), error: true) }
         busyId = nil
@@ -532,7 +537,7 @@ struct CustomerDetailView: View {
         guard let c else { return }
         do {
             try await API.shared.call("customers.update", ["customerId": .string(c.id), "active": .bool(active)])
-            toast(active ? "\(c["name"].str) reactivated" : "\(c["name"].str) deactivated — history kept")
+            toast(active ? t("x.reactivated", "\(c["name"].str)") : t("x.deactivatedHistoryKept", "\(c["name"].str)"))
             await load()
         } catch { toast(humanError(error.localizedDescription), error: true) }
     }

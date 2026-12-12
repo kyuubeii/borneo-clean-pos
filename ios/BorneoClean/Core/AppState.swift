@@ -139,3 +139,12 @@ func t(_ key: String) -> String {
     let dict = AppState.shared.locale == .zh ? I18nDict.zh : I18nDict.en
     return dict[key] ?? I18nDict.en[key] ?? key
 }
+
+/// The same, for text with values in it: `{0}`, `{1}`… in the dictionary entry
+/// are filled from `args`, so each language can put them where its grammar wants.
+@MainActor
+func t(_ key: String, _ first: String, _ rest: String...) -> String {
+    var s: String = t(key)
+    for (i, a) in ([first] + rest).enumerated() { s = s.replacingOccurrences(of: "{\(i)}", with: a) }
+    return s
+}

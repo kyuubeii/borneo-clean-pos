@@ -30,25 +30,25 @@ struct QuotesView: View {
                     }
                     Text(q["customer"].str).font(.body.weight(.medium))
                     HStack {
-                        Text("\(t("inv.issued")) \(q["issuedAt"].date.map(Fmt.date) ?? "") · valid until \(q["validUntil"].date.map(Fmt.date) ?? "—")")
+                        Text(t("x.validUntil", "\(t("inv.issued"))", "\(q["issuedAt"].date.map(Fmt.date) ?? "")", "\(q["validUntil"].date.map(Fmt.date) ?? "—")"))
                             .font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         MoneyText(cents: q["total"].i).font(.subheadline.weight(.semibold))
                     }
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
-                            if !locked && q["status"].str == "DRAFT" { Button("Mark sent") { Task { await setStatus(q.json, "SENT") } } }
+                            if !locked && q["status"].str == "DRAFT" { Button(t("x.markSent")) { Task { await setStatus(q.json, "SENT") } } }
                             if !locked && q["status"].str == "SENT" {
-                                Button("Accept") { Task { await setStatus(q.json, "ACCEPTED") } }.tint(Brand.good)
-                                Button("Decline") { Task { await setStatus(q.json, "DECLINED") } }.tint(.red)
+                                Button(t("x.accept")) { Task { await setStatus(q.json, "ACCEPTED") } }.tint(Brand.good)
+                                Button(t("x.decline")) { Task { await setStatus(q.json, "DECLINED") } }.tint(.red)
                             }
                             if !locked && q["status"].str == "ACCEPTED" {
-                                Button("Book it") { convert = q.json }
-                                Button("Invoice it") { bill = q.json }
+                                Button(t("x.bookIt")) { convert = q.json }
+                                Button(t("x.invoiceIt")) { bill = q.json }
                             }
-                            if let b = q["convertedBookingId"].nonEmpty { Button("View booking") { Router.shared.push(.booking(b)) } }
-                            if let i = q["convertedInvoiceId"].nonEmpty { Button("View invoice") { Router.shared.push(.invoice(i)) } }
-                            Button("Preview") { Task { await openPreview(q.id) } }
+                            if let b = q["convertedBookingId"].nonEmpty { Button(t("x.viewBooking")) { Router.shared.push(.booking(b)) } }
+                            if let i = q["convertedInvoiceId"].nonEmpty { Button(t("x.viewInvoice")) { Router.shared.push(.invoice(i)) } }
+                            Button(t("x.preview")) { Task { await openPreview(q.id) } }
                             if manage && !locked {
                                 Button(t("common.edit")) { Task { await openEdit(q.id) } }
                                 Button(role: .destructive) { deleting = q.json } label: { Image(systemName: "trash") }
@@ -78,9 +78,9 @@ struct QuotesView: View {
             }
         }
         .sheet(item: rowBinding($deleting)) { r in
-            ConfirmDeleteSheet(title: "Delete quote permanently", action: "quotes.delete", input: ["quoteId": .string(r.id)],
-                               confirmText: r["ref"].str, confirmLabel: "the quote reference",
-                               message: "Quote \(r["ref"].str) for \(r["customer"].str) and all its line items are removed for good. This cannot be undone.\n\nA quote that has already been turned into a booking cannot be deleted — cancel the booking instead.",
+            ConfirmDeleteSheet(title: t("x.deleteQuotePermanently"), action: "quotes.delete", input: ["quoteId": .string(r.id)],
+                               confirmText: r["ref"].str, confirmLabel: t("x.theQuoteReference"),
+                               message: t("x.quoteForAndAllItsLine", "\(r["ref"].str)", "\(r["customer"].str)"),
                                onDone: { Task { await load() } })
         }
     }
@@ -92,7 +92,7 @@ struct QuotesView: View {
     }
 
     private func setStatus(_ q: JSON, _ status: String) async {
-        do { try await API.shared.call("quotes.updateStatus", ["quoteId": .string(q.id), "status": .string(status)]); toast("Quote updated"); await load() }
+        do { try await API.shared.call("quotes.updateStatus", ["quoteId": .string(q.id), "status": .string(status)]); toast(t("x.quoteUpdated")); await load() }
         catch { toast(humanError(error.localizedDescription), error: true) }
     }
 
@@ -144,12 +144,12 @@ struct QuoteFormView: View {
                         VStack(spacing: 8) {
                             HStack {
                                 Menu {
-                                    Button("Custom…") { it.serviceId = nil }
+                                    Button(t("x.custom")) { it.serviceId = nil }
                                     ForEach(services.rows()) { s in
                                         Button(s["name"].str) { it.name = s["name"].str; it.price = Fmt.fixed2(s["priceCents"].i); it.serviceId = s.id }
                                     }
                                 } label: {
-                                    Label(it.serviceId.flatMap { id in services.first { $0.id == id }?["name"].str } ?? "Custom…", systemImage: "list.bullet")
+                                    Label(it.serviceId.flatMap { id in services.first { $0.id == id }?["name"].str } ?? t("x.custom"), systemImage: "list.bullet")
                                         .font(.caption).lineLimit(1)
                                 }
                                 Spacer()
@@ -157,9 +157,9 @@ struct QuoteFormView: View {
                                     Button { items.removeAll { $0.id == it.id } } label: { Image(systemName: "minus.circle.fill").foregroundStyle(.red) }.buttonStyle(.plain)
                                 }
                             }
-                            TextField("Description", text: $it.name)
+                            TextField(t("x.description"), text: $it.name)
                             HStack {
-                                Stepper("Qty \(it.qty)", value: $it.qty, in: 1...999)
+                                Stepper(t("x.qty", "\(it.qty)"), value: $it.qty, in: 1...999)
                                 Divider()
                                 Text("RM").foregroundStyle(.secondary)
                                 TextField("0.00", text: $it.price).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(maxWidth: 90)
@@ -176,7 +176,7 @@ struct QuoteFormView: View {
                 Section("\(t("common.notes")) (\(t("common.optional")))") { TextField(t("common.notes"), text: $notes, axis: .vertical).lineLimit(2...5) }
                 Section { HStack { Text(t("common.total")).foregroundStyle(.secondary); Spacer(); MoneyText(cents: total).font(.headline) } }
             }
-            .navigationTitle(initial.map { "Edit quote \($0["ref"].str)" } ?? "New quote")
+            .navigationTitle(initial.map { t("x.editQuote", "\($0["ref"].str)") } ?? t("x.newQuote"))
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(busy)
             .toolbar {
@@ -200,9 +200,9 @@ struct QuoteFormView: View {
     }
 
     private func go() async {
-        if customerId.isEmpty { return toast("Choose a customer", error: true) }
+        if customerId.isEmpty { return toast(t("x.chooseACustomer"), error: true) }
         if items.contains(where: { $0.name.trimmingCharacters(in: .whitespaces).isEmpty || $0.price.isEmpty || $0.qty < 1 || Fmt.toCents($0.price) < 0 }) {
-            return toast("Complete every line with a description, quantity and valid price", error: true)
+            return toast(t("x.completeEveryLineWithADescription"), error: true)
         }
         busy = true
         let lines: [JSON] = items.map { i in
@@ -217,13 +217,13 @@ struct QuoteFormView: View {
                                    "taxRateBp": .number(Double(Fmt.percentToBasisPoints(tax)))]
                 input.set("notes", .orOmit(notes))
                 try await API.shared.call("quotes.update", input)
-                toast("Quote updated")
+                toast(t("x.quoteUpdated"))
             } else {
                 var input: JSON = ["customerId": .string(customerId), "discountCents": .number(Double(Fmt.toCents(discount))),
                                    "taxRateBp": .number(Double(Fmt.percentToBasisPoints(tax))), "items": .array(lines)]
                 input.set("notes", .orOmit(notes))
                 try await API.shared.call("quotes.create", input)
-                toast("Quote created")
+                toast(t("x.quoteCreated"))
             }
             await onDone(); dismiss()
         } catch { toast(humanError(error.localizedDescription), error: true) }
@@ -242,16 +242,16 @@ struct ConvertQuoteSheet: View {
         NavigationStack {
             Form {
                 Text("\(quote["ref"].str) · \(quote["customer"].str) · \(Fmt.moneyUI(quote["total"].i))")
-                DatePicker("Schedule the visit for", selection: $when)
+                DatePicker(t("x.scheduleTheVisitFor"), selection: $when)
             }
-            .navigationTitle("Convert quote to booking")
+            .navigationTitle(t("x.convertQuoteToBooking"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(t("common.create")) { confirming = true }.disabled(busy) }
             }
-            .confirmationDialog("Book \(quote["ref"].str) for \(Fmt.dateTime(when))?", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Create booking") { Task { await go() } }
+            .confirmationDialog(t("x.bookFor", "\(quote["ref"].str)", "\(Fmt.dateTime(when))"), isPresented: $confirming, titleVisibility: .visible) {
+                Button(t("x.createBooking")) { Task { await go() } }
             }
         }
         .presentationDetents([.medium])
@@ -260,7 +260,7 @@ struct ConvertQuoteSheet: View {
         busy = true
         do {
             let r = try await API.shared.call("quotes.convertToBooking", ["quoteId": .string(quote.id), "startAt": .string(Fmt.iso(Fmt.toMinute(when)))])
-            toast("Booking \(r["bookingRef"].str) created"); await onDone(); dismiss()
+            toast(t("x.bookingCreated2", "\(r["bookingRef"].str)")); await onDone(); dismiss()
         } catch { toast(error.localizedDescription, error: true) }
         busy = false
     }
@@ -280,32 +280,32 @@ struct BillQuoteSheet: View {
             Form {
                 Text("\(quote["ref"].str) · \(quote["customer"].str) · \(Fmt.moneyUI(quote["total"].i))")
                 Section {
-                    LabeledField(label: "Payment terms (days)", text: $dueDays, keyboard: .numberPad)
-                } footer: { Text("How long the customer has to pay, counted from today.") }
+                    LabeledField(label: t("x.paymentTermsDays"), text: $dueDays, keyboard: .numberPad)
+                } footer: { Text(t("x.howLongTheCustomerHasTo")) }
                 Section {
-                    Text("The quote's line items, discount and tax are copied onto the invoice, which references \(quote["ref"].str). Use Book it instead if the work still needs scheduling — that invoices from the job once it is done.")
+                    Text(t("x.theQuoteSLineItemsDiscount", "\(quote["ref"].str)"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Invoice this quote")
+            .navigationTitle(t("x.invoiceThisQuote"))
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(busy)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() }.disabled(busy) }
-                ToolbarItem(placement: .confirmationAction) { Button(busy ? t("common.saving") : "Raise invoice") { check() }.disabled(busy) }
+                ToolbarItem(placement: .confirmationAction) { Button(busy ? t("common.saving") : t("x.raiseInvoice")) { check() }.disabled(busy) }
             }
             .onAppear {
                 let d = Int(Fmt.jsParseFloat(defaultDueDays ?? ""))
                 dueDays = String(d > 0 ? d : 14)
             }
-            .confirmationDialog("Raise an invoice for \(Fmt.money(quote["total"].i)), due in \(dueDays) days?", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Raise invoice") { Task { await go() } }
+            .confirmationDialog(t("x.raiseAnInvoiceForDueIn", "\(Fmt.money(quote["total"].i))", "\(dueDays)"), isPresented: $confirming, titleVisibility: .visible) {
+                Button(t("x.raiseInvoice")) { Task { await go() } }
             }
         }
         .presentationDetents([.medium, .large])
     }
     private func check() {
-        guard let d = Int(dueDays.trimmingCharacters(in: .whitespaces)), d >= 0 else { return toast("Enter a whole number of days", error: true) }
+        guard let d = Int(dueDays.trimmingCharacters(in: .whitespaces)), d >= 0 else { return toast(t("x.enterAWholeNumberOfDays"), error: true) }
         _ = d
         confirming = true
     }
@@ -314,7 +314,7 @@ struct BillQuoteSheet: View {
         busy = true
         do {
             let r = try await API.shared.call("quotes.convertToInvoice", ["quoteId": .string(quote.id), "dueDays": .number(Double(days))])
-            toast(r["existing"].truthy ? "This quote is already invoiced as \(r["ref"].str)" : "Invoice \(r["ref"].str) raised")
+            toast(r["existing"].truthy ? t("x.thisQuoteIsAlreadyInvoicedAs", "\(r["ref"].str)") : t("x.invoiceRaised", "\(r["ref"].str)"))
             await onDone(); dismiss()
             Router.shared.push(.invoice(r["invoiceId"].str))
         } catch { toast(humanError(error.localizedDescription), error: true) }
@@ -339,7 +339,7 @@ struct ReportsView: View {
     @State private var ledger: JSON?
 
     /// "month" is whichever month the picker shows; the others run back from today.
-    private static let presets: [(String, String)] = [("month", "Month"), ("90", "Last 90 days"), ("year", "Last 12 months")]
+    private static var presets: [(String, String)] { [("month", t("x.month")), ("90", t("x.last90Days")), ("year", t("x.last12Months"))] }
 
     private var period: (from: Date, to: Date) {
         let now = Date()
@@ -401,21 +401,21 @@ struct ReportsView: View {
     @ViewBuilder private var summarySections: some View {
             Section {
                 StatGrid {
-                    StatTile(label: "Sales earned", value: Fmt.moneyUI(s?["salesCents"].i ?? 0),
-                             sub: "Collected \(Fmt.moneyUI(s?["revenueCollectedCents"].i ?? 0)) · owing \(Fmt.moneyUI(s?["outstandingCents"].i ?? 0))", tone: .good)
+                    StatTile(label: t("x.salesEarned"), value: Fmt.moneyUI(s?["salesCents"].i ?? 0),
+                             sub: t("x.collectedOwing", "\(Fmt.moneyUI(s?["revenueCollectedCents"].i ?? 0))", "\(Fmt.moneyUI(s?["outstandingCents"].i ?? 0))"), tone: .good)
                     // Every cost profit is net of, so the three parts add up to what was deducted.
-                    StatTile(label: "Costs", value: Fmt.moneyUI(s?["totalCostCents"].i ?? 0),
-                             sub: "Expenses \(Fmt.moneyUI(s?["expenseCents"].i ?? 0)) · Labour \(Fmt.moneyUI(s?["labourCents"].i ?? 0)) · Materials \(Fmt.moneyUI(s?["materialCents"].i ?? 0))", tone: .warn)
-                    StatTile(label: "Profit", value: Fmt.moneyUI(s?["profitCents"].i ?? 0), sub: "\(numberText(s?["marginPct"] ?? 0))% margin · sales less costs",
+                    StatTile(label: t("x.costs"), value: Fmt.moneyUI(s?["totalCostCents"].i ?? 0),
+                             sub: t("x.expensesLabourMaterials", "\(Fmt.moneyUI(s?["expenseCents"].i ?? 0))", "\(Fmt.moneyUI(s?["labourCents"].i ?? 0))", "\(Fmt.moneyUI(s?["materialCents"].i ?? 0))"), tone: .warn)
+                    StatTile(label: t("dash.profit"), value: Fmt.moneyUI(s?["profitCents"].i ?? 0), sub: t("x.marginSalesLessCosts", "\(numberText(s?["marginPct"] ?? 0))"),
                              tone: (s?["profitCents"].i ?? 0) >= 0 ? .good : .bad)
-                    StatTile(label: "Jobs", value: "\(s?["jobsScheduled"].i ?? 0)", sub: "\(s?["jobsCompleted"].i ?? 0) completed · \(s?["jobsCancelled"].i ?? 0) cancelled")
+                    StatTile(label: t("nav.jobs"), value: "\(s?["jobsScheduled"].i ?? 0)", sub: t("x.completedCancelled", "\(s?["jobsCompleted"].i ?? 0)", "\(s?["jobsCancelled"].i ?? 0)"))
                 }
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
-            Section("Revenue trend") { BarChart(data: trend, height: 150).padding(.vertical, 6) }
-            table("Revenue by service", byService.map { ($0["service"].str, "\($0["jobs"].i)", Fmt.moneyUI($0["revenueCents"].i)) }, cols: ("Service", "Jobs", "Revenue"))
-            table("Top customers", topCust.map { ($0["customer"].str, "\($0["payments"].i)", Fmt.moneyUI($0["paidCents"].i)) }, cols: ("Customer", "Payments", "Paid"))
-            Section("Staff performance") {
+            Section(t("x.revenueTrend")) { BarChart(data: trend, height: 150).padding(.vertical, 6) }
+            table(t("x.revenueByService"), byService.map { ($0["service"].str, "\($0["jobs"].i)", Fmt.moneyUI($0["revenueCents"].i)) }, cols: (t("x.serviceCol"), t("nav.jobs"), t("dash.revenue")))
+            table(t("x.topCustomers"), topCust.map { ($0["customer"].str, "\($0["payments"].i)", Fmt.moneyUI($0["paidCents"].i)) }, cols: (t("common.customer"), t("nav.payments"), t("inv.paid")))
+            Section(t("x.staffPerformance")) {
                 if staffPerf.isEmpty { Text(t("common.empty")).foregroundStyle(.secondary) }
                 ForEach(staffPerf.rows(key: "staffId")) { r in
                     HStack {
@@ -423,12 +423,12 @@ struct ReportsView: View {
                         Spacer()
                         VStack(alignment: .trailing, spacing: 1) {
                             MoneyText(cents: r["revenueGeneratedCents"].i).font(.subheadline)
-                            Text("\(r["jobsCompleted"].i)/\(r["jobsAssigned"].i) jobs · \(numberText(r["hours"]))h").font(.caption).foregroundStyle(.secondary)
+                            Text(t("x.jobsH", "\(r["jobsCompleted"].i)", "\(r["jobsAssigned"].i)", "\(numberText(r["hours"]))")).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
             }
-            table("Expenses by category", expenses.map { ($0["category"].str, "\($0["count"].i)", Fmt.moneyUI($0["amountCents"].i)) }, cols: ("Category", "Count", "Amount"))
+            table(t("x.expensesByCategory"), expenses.map { ($0["category"].str, "\($0["count"].i)", Fmt.moneyUI($0["amountCents"].i)) }, cols: (t("x.category"), t("x.count"), t("common.amount")))
     }
 
     @ViewBuilder private func table(_ title: String, _ rows: [(String, String, String)], cols: (String, String, String)) -> some View {

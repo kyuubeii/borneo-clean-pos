@@ -53,13 +53,13 @@ struct CostingSheet: View {
     private func cents(_ s: String) -> Int? { s.trimmingCharacters(in: .whitespaces).isEmpty ? nil : Fmt.toCents(s) }
 
     private static func payBasis(payType: String, payRate: Int) -> String {
-        if payRate == 0 { return "no pay rate set" }
+        if payRate == 0 { return t("x.noPayRateSet") }
         switch payType {
         case "HOURLY": return "\(Fmt.money(payRate))/hr"
         case "PER_JOB": return "\(Fmt.money(payRate))/job"
         default:
             let p = Double(payRate) / 100
-            return "\(p.rounded() == p ? String(Int(p)) : String(p))% of job"
+            return t("x.ofJob", "\(p.rounded() == p ? String(Int(p)) : String(p))")
         }
     }
 
@@ -84,42 +84,42 @@ struct CostingSheet: View {
                                         .buttonStyle(.plain)
                                 }
                             }
-                            Text("\(l.basis) · calculated \(Fmt.moneyUI(l.calculatedCents))").font(.caption).foregroundStyle(.secondary)
+                            Text(t("x.calculated", "\(l.basis)", "\(Fmt.moneyUI(l.calculatedCents))")).font(.caption).foregroundStyle(.secondary)
                             HStack {
-                                Text("Paid for this job").font(.subheadline)
+                                Text(t("x.paidForThisJob")).font(.subheadline)
                                 Spacer()
                                 Text("RM").foregroundStyle(.secondary)
                                 TextField(Fmt.fixed2(l.calculatedCents), text: $l.amount)
                                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(maxWidth: 110)
-                                    .accessibilityLabel("Labour for \(l.name)")
+                                    .accessibilityLabel(t("x.labourFor", "\(l.name)"))
                             }
                         }
                         .padding(.vertical, 2)
                     }
-                    if labour.isEmpty { Text("No cleaner on this job yet. Add one below to record what they were paid.").font(.footnote).foregroundStyle(.secondary) }
+                    if labour.isEmpty { Text(t("x.noCleanerOnThisJobYet")).font(.footnote).foregroundStyle(.secondary) }
                     let available = staff.filter { s in !labour.contains { $0.staffId == s.id } }
                     if !available.isEmpty {
                         Menu {
                             ForEach(available.rows()) { s in Button(s["name"].str) { addCleaner(s.id) } }
-                        } label: { Label("Add cleaner…", systemImage: "plus") }
+                        } label: { Label(t("x.addCleaner"), systemImage: "plus") }
                     }
                 } header: {
                     HStack { Text(t("job.labour")); Spacer(); Text(Fmt.moneyUI(labourTotal)) }
                 } footer: {
-                    Text("What you pay each cleaner for this job. Leave blank to use their pay rate. This is the amount Payroll pays.\nPaid someone who is not on your staff list? Add it under Other expenses with the category Labour.")
+                    Text(t("x.whatYouPayEachCleanerFor"))
                 }
 
                 Section {
-                    MoneyField(label: "Materials cost", text: $materials)
+                    MoneyField(label: t("x.materialsCost"), text: $materials)
                 } header: {
                     HStack { Text(t("job.material")); Spacer(); Text(Fmt.moneyUI(materialTotal)) }
-                } footer: { Text("Supplies and consumables from your own stock that this job used up.") }
+                } footer: { Text(t("x.suppliesAndConsumablesFromYourOwn")) }
 
                 Section {
                     ForEach($expenses) { $e in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                TextField("Category", text: $e.category)
+                                TextField(t("x.category"), text: $e.category)
                                 if !cats.isEmpty {
                                     Menu {
                                         ForEach(cats.rows()) { c in Button(c["name"].str) { e.category = c["name"].str } }
@@ -129,19 +129,19 @@ struct CostingSheet: View {
                                 Text("RM").foregroundStyle(.secondary)
                                 TextField("0.00", text: $e.amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(maxWidth: 90)
                             }
-                            TextField("What / where (optional)", text: $e.vendor).font(.subheadline)
-                            DatePicker("Date", selection: $e.date, displayedComponents: .date).font(.subheadline)
-                            Picker("Paid by", selection: Binding(get: { e.staffId }, set: { e.staffId = $0; e.reimbursable = !$0.isEmpty })) {
-                                Text("Paid by business").tag("")
-                                ForEach(staff.rows()) { s in Text("Paid by \(s["name"].str)").tag(s.id) }
+                            TextField(t("x.whatWhereOptional"), text: $e.vendor).font(.subheadline)
+                            DatePicker(t("common.date"), selection: $e.date, displayedComponents: .date).font(.subheadline)
+                            Picker(t("x.paidBy"), selection: Binding(get: { e.staffId }, set: { e.staffId = $0; e.reimbursable = !$0.isEmpty })) {
+                                Text(t("x.paidByBusiness")).tag("")
+                                ForEach(staff.rows()) { s in Text(t("x.paidBy2", "\(s["name"].str)")).tag(s.id) }
                             }
                             .font(.subheadline)
-                            if !e.staffId.isEmpty { Toggle("Owed back", isOn: $e.reimbursable).font(.subheadline) }
+                            if !e.staffId.isEmpty { Toggle(t("x.owedBack"), isOn: $e.reimbursable).font(.subheadline) }
                             HStack(spacing: 6) {
-                                if e.reimbursed { Tag(text: "Reimbursed", bg: Color(hex: 0xECFDF5), fg: Brand.good) }
+                                if e.reimbursed { Tag(text: t("x.reimbursed"), bg: Color(hex: 0xECFDF5), fg: Brand.good) }
                                 if let r = e.ref { Text(r).font(.caption2).foregroundStyle(.tertiary) }
                                 Spacer()
-                                Button("Remove", role: .destructive) { removeExpense(e.key) }.font(.caption).buttonStyle(.borderless)
+                                Button(t("x.remove"), role: .destructive) { removeExpense(e.key) }.font(.caption).buttonStyle(.borderless)
                             }
                         }
                         .padding(.vertical, 4)
@@ -149,16 +149,16 @@ struct CostingSheet: View {
                     Button {
                         expenses.append(ExpenseRow(key: "new-\(Date().timeIntervalSince1970)", amount: "", category: "", vendor: "", staffId: "",
                                                    reimbursable: false, reimbursed: false, date: Fmt.localDate(jobDate) ?? Date()))
-                    } label: { Label("Add expense", systemImage: "plus") }
+                    } label: { Label(t("x.addExpense"), systemImage: "plus") }
                 } header: {
                     HStack { Text(t("job.otherExpenses")); Spacer(); Text(Fmt.moneyUI(expenseTotal)) }
-                } footer: { Text("Money spent for this job — transport, parking, supplies bought for it. Saved as expenses, so they also appear under Expenses.") }
+                } footer: { Text(t("x.moneySpentForThisJobTransport")) }
 
                 Section {
                     KV(k: t("job.revenue"), v: Fmt.moneyUI(job["revenueCents"].i))
-                    KV(k: "Total costs", v: Fmt.moneyUI(-(labourTotal + materialTotal + expenseTotal)))
+                    KV(k: t("x.totalCosts"), v: Fmt.moneyUI(-(labourTotal + materialTotal + expenseTotal)))
                     HStack {
-                        Text("Profit").bold(); Spacer()
+                        Text(t("dash.profit")).bold(); Spacer()
                         MoneyText(cents: profit).bold().foregroundStyle(profit >= 0 ? Brand.good : Brand.bad)
                     }
                 }
@@ -169,7 +169,7 @@ struct CostingSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(busy ? t("common.saving") : t("common.save")) { Task { await save() } }.disabled(busy) }
-                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
+                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button(t("x.done")) { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
             }
             .task { await seed() }
         }
@@ -245,10 +245,10 @@ struct CostingSheet: View {
 
     private func save() async {
         for l in labour where !l.amount.trimmingCharacters(in: .whitespaces).isEmpty {
-            if !(Fmt.toCents(l.amount) >= 0 && l.amount.contains(where: \.isNumber)) { return toast("Check the labour amount for \(l.name)", error: true) }
+            if !(Fmt.toCents(l.amount) >= 0 && l.amount.contains(where: \.isNumber)) { return toast(t("x.checkTheLabourAmountFor", "\(l.name)"), error: true) }
         }
-        if materialTotal < 0 { return toast("Materials cannot be negative", error: true) }
-        for e in expenses where !((cents(e.amount) ?? 0) > 0) { return toast("Every expense needs an amount above zero", error: true) }
+        if materialTotal < 0 { return toast(t("x.materialsCannotBeNegative"), error: true) }
+        for e in expenses where !((cents(e.amount) ?? 0) > 0) { return toast(t("x.everyExpenseNeedsAnAmountAbove"), error: true) }
 
         let labourChanges: [JSON] = labour.filter { $0.isNew || cents($0.amount) != $0.original }.map { l in
             ["staffId": .string(l.staffId), "labourCents": cents(l.amount).map { .number(Double($0)) } ?? .null]
@@ -270,7 +270,7 @@ struct CostingSheet: View {
         if payload.object.count == 1 { dismiss(); return }
 
         busy = true
-        do { try await API.shared.call("jobs.updateCosting", payload); toast("Costing saved"); await onDone(); dismiss() }
+        do { try await API.shared.call("jobs.updateCosting", payload); toast(t("x.costingSaved")); await onDone(); dismiss() }
         catch { toast(error.localizedDescription, error: true) }
         busy = false
     }

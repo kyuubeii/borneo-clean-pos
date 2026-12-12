@@ -99,7 +99,7 @@ struct CalendarView: View {
                         }
                     }
                     if !isStaff {
-                        Button { let day = d.date; more = nil; newAt = day } label: { Label("New booking on this day", systemImage: "plus") }
+                        Button { let day = d.date; more = nil; newAt = day } label: { Label(t("x.newBookingOnThisDay"), systemImage: "plus") }
                     }
                 }
                 .navigationTitle(Fmt.date(d.date))
@@ -181,8 +181,8 @@ struct CalendarView: View {
         let month = Fmt.cal.component(.month, from: anchor)
         Section {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
-                ForEach(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], id: \.self) {
-                    Text($0).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 6)
+                ForEach(0..<7, id: \.self) {
+                    Text(dayShort($0)).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 ForEach(days, id: \.self) { d in
                     let cell = jobsOn(d)
@@ -213,7 +213,7 @@ struct CalendarView: View {
                     .buttonStyle(.row)
                 }
             }
-        } footer: { Text("Tap a day to see its jobs. The small figure is that day's job value in RM.") }
+        } footer: { Text(t("x.tapADayToSeeIts")) }
     }
 
     // MARK: Job chip
@@ -236,10 +236,10 @@ struct CalendarView: View {
             }
         }
         .swipeActions {
-            if !isStaff && !locked { Button("Move") { move = j.json }.tint(Brand.b600) }
+            if !isStaff && !locked { Button(t("x.move")) { move = j.json }.tint(Brand.b600) }
         }
         .contextMenu {
-            if !isStaff && !locked { Button { move = j.json } label: { Label("Move / reassign…", systemImage: "arrow.left.arrow.right") } }
+            if !isStaff && !locked { Button { move = j.json } label: { Label(t("x.moveReassign"), systemImage: "arrow.left.arrow.right") } }
         }
     }
 }
@@ -284,7 +284,7 @@ struct MoveJobSheet: View {
             Form {
                 Section {
                     Text("\(job["ref"].str) · \(job["customer"].str)").font(.headline)
-                    DatePicker("New date & time", selection: $when)
+                    DatePicker(t("x.newDateTime"), selection: $when)
                     Text("\(job["scheduledAt"].date.map(Fmt.date) ?? "") → \(Fmt.date(when)) · \(Fmt.time(when))").font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
@@ -295,14 +295,14 @@ struct MoveJobSheet: View {
                             HStack { Circle().fill(Color(css: s["colour"].str)).frame(width: 9, height: 9); Text(s["name"].str) }
                         }
                     }
-                } header: { Text("Team") } footer: { Text("Choose the complete team. Existing team members are kept for multi-cleaner jobs.") }
+                } header: { Text(t("x.team")) } footer: { Text(t("x.chooseTheCompleteTeamExistingTeam")) }
             }
-            .navigationTitle("Review schedule change")
+            .navigationTitle(t("x.reviewScheduleChange"))
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(moving)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() }.disabled(moving) }
-                ToolbarItem(placement: .confirmationAction) { Button(moving ? "Saving…" : "Apply") { Task { await save() } }.disabled(moving) }
+                ToolbarItem(placement: .confirmationAction) { Button(moving ? t("common.saving") : t("common.apply")) { Task { await save() } }.disabled(moving) }
             }
             .onAppear {
                 when = Fmt.toMinute(job["scheduledAt"].date ?? Date())
@@ -315,7 +315,7 @@ struct MoveJobSheet: View {
         moving = true
         do {
             try await API.shared.call("jobs.move", ["jobId": .string(job.id), "scheduledAt": .string(Fmt.iso(Fmt.toMinute(when))), "staffIds": JSON(staffIds)])
-            toast("Schedule updated"); await onDone(); dismiss()
+            toast(t("x.scheduleUpdated")); await onDone(); dismiss()
         } catch { toast(error.localizedDescription, error: true) }
         moving = false
     }

@@ -33,7 +33,7 @@ struct DashboardView: View {
                              sub: s.map { "\(t("dash.collected")) \(Fmt.moneyUI($0["revenueCollectedCents"].i)) · \(t("dash.profit")) \(Fmt.moneyUI($0["profitCents"].i)) (\(pct($0["marginPct"]))%)" },
                              tone: s == nil ? .normal : (s!["profitCents"].i >= 0 ? .good : .bad))
                     StatTile(label: t("dash.outstanding"), value: figure(o, outstandingErr) { Fmt.moneyUI($0["totalOutstandingCents"].i) },
-                             sub: o.map { "\($0["openInvoices"].i) open · \($0["overdueInvoices"].i) \(t("dash.overdueInvoices"))" },
+                             sub: o.map { t("x.openOverdue", "\($0["openInvoices"].i)", "\($0["overdueInvoices"].i)", t("dash.overdueInvoices")) },
                              tone: (o?["overdueCents"].i ?? 0) > 0 ? .warn : .normal)
                     StatTile(label: inMonth("dash.jobsThisMonth", "dash.jobs"), value: figure(s, summaryErr) { "\($0["jobsScheduled"].i)" },
                              sub: s.map { "\($0["jobsCompleted"].i) \(t("dash.completed").lowercased())\($0["jobsCancelled"].i > 0 ? " · \($0["jobsCancelled"].i) \(t("job.status.CANCELLED").lowercased())" : "")" })
@@ -209,12 +209,12 @@ struct BarChart: View {
                 HStack {
                     Text(label(data.first)).font(.caption2).foregroundStyle(.secondary)
                     Spacer()
-                    if showPeak { Text("Peak RM \(peak / 100)").font(.caption2).foregroundStyle(.secondary); Spacer() }
+                    if showPeak { Text(t("x.peakRm", "\(peak / 100)")).font(.caption2).foregroundStyle(.secondary); Spacer() }
                     Text(label(data.last)).font(.caption2).foregroundStyle(.secondary)
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Revenue trend, peak \(Fmt.money(peak))")
+            .accessibilityLabel(t("x.revenueTrendPeak", "\(Fmt.money(peak))"))
         }
     }
     private func label(_ j: JSON?) -> String {
@@ -228,7 +228,6 @@ struct StaffDashboardView: View {
     @State private var app = AppState.shared
     @State private var data: JSON?
     @State private var error: String?
-    @State private var busy: String?
 
     var body: some View {
         ScrollView {
@@ -246,7 +245,6 @@ struct StaffDashboardView: View {
                 let jobs = data?["jobs"].array ?? []
                 if data != nil && jobs.isEmpty { EmptyState(text: t("dash.noJobsToday"), icon: "sun.max") }
                 ForEach(jobs.rows()) { j in
-                    let checkedIn = data?["checkedInToJobId"].string == j.id
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -258,26 +256,18 @@ struct StaffDashboardView: View {
                             StatusBadge(status: j["status"].str, label: t("job.status.\(j["status"].str)"))
                         }
                         if let a = j["address"].nonEmpty {
-                            Button { openMaps(a) } label: { Label(a, systemImage: "mappin.and.ellipse").font(.subheadline) }
-                                .buttonStyle(.row).foregroundStyle(.secondary)
+                            AddressMenu(address: a, mapUrl: j["mapUrl"].nonEmpty) {
+                                Label(a, systemImage: "mappin.and.ellipse").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                            }
                         }
                         if j["checklistTotal"].i > 0 {
                             ProgressView(value: Double(j["checklistDone"].i), total: Double(j["checklistTotal"].i)) {
                                 Text("\(t("job.checklist")): \(j["checklistDone"].i)/\(j["checklistTotal"].i)").font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        HStack(spacing: 8) {
-                            NavigationLink(value: Route.job(j.id)) { Text(t("common.view")).frame(maxWidth: .infinity) }
-                                .buttonStyle(.bordered)
-                            if j["status"].str != "COMPLETED" && j["status"].str != "CANCELLED" {
-                                Button { Task { await toggle(j.id, checkedIn) } } label: {
-                                    Text(checkedIn ? t("job.checkOut") : t("job.checkIn")).frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(checkedIn ? AnyPrimitiveButtonStyle(.bordered) : AnyPrimitiveButtonStyle(.borderedProminent))
-                                .disabled(busy != nil)
-                            }
-                        }
-                        .controlSize(.large)
+                        NavigationLink(value: Route.job(j.id)) { Text(t("common.view")).frame(maxWidth: .infinity) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
                     }
                     .padding(14)
                     .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
@@ -302,21 +292,6 @@ struct StaffDashboardView: View {
         catch { self.error = error.localizedDescription }
     }
 
-    private func toggle(_ jobId: String, _ checkedIn: Bool) async {
-        guard let staffId = app.user?.staffId else { return toast("No cleaner profile linked to your account", error: true) }
-        busy = jobId
-        do {
-            let r = try await API.shared.call(checkedIn ? "staff.checkOut" : "staff.checkIn", ["jobId": .string(jobId), "staffId": .string(staffId)])
-            toast(r["message"].string ?? (checkedIn ? "Checked out" : "Checked in"))
-            await load()
-        } catch { toast(error.localizedDescription, error: true) }
-        busy = nil
-    }
-}
-
-func openMaps(_ address: String) {
-    let q = address.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-    if let url = URL(string: "http://maps.apple.com/?q=\(q)") { UIApplication.shared.open(url) }
 }
 
 func call(_ phone: String) {

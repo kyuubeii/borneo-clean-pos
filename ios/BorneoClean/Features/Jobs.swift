@@ -129,10 +129,10 @@ struct JobDetailView: View {
                 }
             }
         }
-        .confirmationDialog("Remove this photo?", isPresented: Binding(get: { photoToDelete != nil }, set: { if !$0 { photoToDelete = nil } }), titleVisibility: .visible) {
-            Button("Remove", role: .destructive) { if let p = photoToDelete { Task { await removePhoto(p) } } }
+        .confirmationDialog(t("x.removeThisPhoto"), isPresented: Binding(get: { photoToDelete != nil }, set: { if !$0 { photoToDelete = nil } }), titleVisibility: .visible) {
+            Button(t("x.remove"), role: .destructive) { if let p = photoToDelete { Task { await removePhoto(p) } } }
         } message: {
-            Text("Remove this \(photoToDelete?["kind"].str.lowercased() ?? "") photo from \(j?["ref"].str ?? "")?")
+            Text(t("x.removeThisPhotoFrom", "\(photoToDelete?["kind"].str.lowercased() ?? "")", "\(j?["ref"].str ?? "")"))
         }
         .fullScreenCover(item: Binding(get: { viewing.map { Row($0) } }, set: { viewing = $0?.json })) { p in PhotoViewer(photo: p.json) }
     }
@@ -151,10 +151,10 @@ struct JobDetailView: View {
             Text(j["scheduledAt"].date.map(Fmt.dateTime) ?? "").font(.subheadline)
             if isStaff { KV(k: t("common.customer"), v: j["customer"]["name"].str) }
             else { NavigationLink(value: Route.customer(j["customerId"].str)) { KV(k: t("common.customer"), v: j["customer"]["name"].str, tone: Brand.b600) } }
-            if let p = j["customer"]["phone"].nonEmpty { Button { call(p) } label: { KV(k: t("common.phone"), v: p, tone: Brand.b600) } }
+            if let p = j["customer"]["phone"].nonEmpty { PhoneMenu(phone: p) { KV(k: t("common.phone"), v: p, tone: Brand.b600) } }
             else { KV(k: t("common.phone"), v: "—") }
-            let addr = j["address"].exists ? [j["address"]["line1"], j["address"]["line2"], j["address"]["city"], j["address"]["postcode"]].compactMap(\.nonEmpty).joined(separator: ", ") : ""
-            if !addr.isEmpty { Button { openMaps(addr) } label: { KV(k: t("common.address"), v: addr, tone: Brand.b600) } }
+            let addr = j["address"].exists ? addressLine(j["address"]) : ""
+            if !addr.isEmpty { AddressMenu(address: addr, mapUrl: j["address"]["mapUrl"].nonEmpty) { KV(k: t("common.address"), v: addr, tone: Brand.b600) } }
             else { KV(k: t("common.address"), v: "—") }
             KV(k: t("common.duration"), v: Fmt.minsToLabel(j["durationMin"].i))
             if let n = j["address"]["accessNotes"].nonEmpty { Label(n, systemImage: "key").font(.footnote).foregroundStyle(.secondary) }
@@ -174,7 +174,7 @@ struct JobDetailView: View {
         let s = j["status"].str
         if let next = NEXT[s] {
             Button {
-                Task { await run("Marked \(t("job.status.\(next)"))") { try await API.shared.call("jobs.updateStatus", ["jobId": .string(id), "status": .string(next)]) } }
+                Task { await run(t("x.marked", "\(t("job.status.\(next)"))")) { try await API.shared.call("jobs.updateStatus", ["jobId": .string(id), "status": .string(next)]) } }
             } label: {
                 Label(s == "IN_PROGRESS" ? t("job.complete") : "→ \(t("job.status.\(next)"))", systemImage: s == "IN_PROGRESS" ? "checkmark.seal" : "arrow.right.circle")
                     .frame(maxWidth: .infinity)
@@ -188,13 +188,13 @@ struct JobDetailView: View {
                     busy = true
                     do {
                         let r = try await API.shared.call("invoices.createFromJob", ["jobId": .string(id)])
-                        toast("Invoice created")
+                        toast(t("x.invoiceCreated"))
                         await load()
                         Router.shared.push(.invoice(r["invoiceId"].str))
                     } catch { toast(error.localizedDescription, error: true) }
                     busy = false
                 }
-            } label: { Label("Create invoice", systemImage: "doc.badge.plus").frame(maxWidth: .infinity) }
+            } label: { Label(t("x.createInvoice"), systemImage: "doc.badge.plus").frame(maxWidth: .infinity) }
             .buttonStyle(.borderedProminent).controlSize(.large).disabled(busy)
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         }
@@ -207,7 +207,7 @@ struct JobDetailView: View {
             if items.isEmpty { Text(t("common.empty")).foregroundStyle(.secondary) }
             ForEach(items.rows()) { c in
                 Button {
-                    Task { await run("Updated") { try await API.shared.call("jobs.toggleChecklistItem", ["itemId": .string(c.id), "done": .bool(!c["done"].truthy)]) } }
+                    Task { await run(t("x.updated")) { try await API.shared.call("jobs.toggleChecklistItem", ["itemId": .string(c.id), "done": .bool(!c["done"].truthy)]) } }
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: c["done"].truthy ? "checkmark.square.fill" : "square").foregroundStyle(c["done"].truthy ? Brand.b600 : Brand.ink300).font(.title3)
@@ -217,7 +217,7 @@ struct JobDetailView: View {
                 .buttonStyle(.row).disabled(busy)
             }
             HStack {
-                TextField("Add an item", text: $newChecklist).submitLabel(.done).onSubmit { Task { await addChecklist() } }
+                TextField(t("x.addAnItem"), text: $newChecklist).submitLabel(.done).onSubmit { Task { await addChecklist() } }
                 if !newChecklist.trimmingCharacters(in: .whitespaces).isEmpty {
                     Button(t("common.add")) { Task { await addChecklist() } }.disabled(busy)
                 }
@@ -256,19 +256,10 @@ struct JobDetailView: View {
                         Avatar(name: a["staff"]["name"].str, colour: a["staff"]["colour"].str)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(a["staff"]["name"].str).font(.subheadline.weight(.medium))
-                            Text("\(a["isLead"].truthy ? "Lead · " : "")\(Fmt.minsToLabel(Int(Fmt.jsRound(mins)))) tracked").font(.caption).foregroundStyle(.secondary)
+                            Text(t("x.tracked", "\(a["isLead"].truthy ? t("x.lead") : "")", "\(Fmt.minsToLabel(Int(Fmt.jsRound(mins))))")).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if isOpen { Tag(text: "On site", bg: Color(hex: 0xDBEAFE), fg: Color(hex: 0x1D4ED8)) }
-                    }
-                    if j["status"].str != "COMPLETED" && j["status"].str != "CANCELLED" {
-                        Button {
-                            Task { await run(isOpen ? "Checked out" : "Checked in") {
-                                try await API.shared.call(isOpen ? "staff.checkOut" : "staff.checkIn", ["jobId": .string(id), "staffId": a["staffId"]])
-                            } }
-                        } label: { Text(isOpen ? t("job.checkOut") : t("job.checkIn")).frame(maxWidth: .infinity) }
-                        .buttonStyle(isOpen ? AnyPrimitiveButtonStyle(.bordered) : AnyPrimitiveButtonStyle(.borderedProminent))
-                        .disabled(busy)
+                        if isOpen { Tag(text: t("x.onSite"), bg: Color(hex: 0xDBEAFE), fg: Color(hex: 0x1D4ED8)) }
                     }
                 }
                 .padding(.vertical, 2)
@@ -285,9 +276,9 @@ struct JobDetailView: View {
             // Labour is the one figure nobody can check by eye, so the hours and
             // rate behind it are spelled out underneath.
             ForEach(c["labourBreakdown"].array.rows(key: "staffId")) { b in
-                let basis = b["fixed"].truthy ? "set amount"
+                let basis = b["fixed"].truthy ? t("x.setAmount")
                     : b["payType"].str == "HOURLY" ? "\(Fmt.minsToLabel(b["minutes"].i))\(b["estimated"].truthy ? " (scheduled)" : " tracked")"
-                    : b["payType"].str == "PER_JOB" ? "per job" : "% of revenue"
+                    : b["payType"].str == "PER_JOB" ? t("x.perJob") : t("x.ofRevenue")
                 HStack { Text("\(b["staff"].str) · \(basis)"); Spacer(); MoneyText(cents: -b["costCents"].i) }
                     .font(.caption).foregroundStyle(.secondary).padding(.leading, 12)
             }
@@ -296,13 +287,13 @@ struct JobDetailView: View {
             ForEach(c["expenses"].array.rows()) { e in
                 let label = [e["category"].nonEmpty, e["vendor"].nonEmpty ?? e["note"].nonEmpty].compactMap { $0 }.joined(separator: " · ")
                 HStack {
-                    Text("\(label.isEmpty ? e["ref"].str : label)\(e["staff"].nonEmpty.map { " · paid by \($0)" } ?? "")").lineLimit(1)
+                    Text("\(label.isEmpty ? e["ref"].str : label)\(e["staff"].nonEmpty.map { t("x.paidBy4", "\($0)") } ?? "")").lineLimit(1)
                     Spacer(); MoneyText(cents: -e["amountCents"].i)
                 }
                 .font(.caption).foregroundStyle(.secondary).padding(.leading, 12)
             }
             HStack {
-                Text("Profit").font(.body.weight(.semibold))
+                Text(t("dash.profit")).font(.body.weight(.semibold))
                 Spacer()
                 VStack(alignment: .trailing, spacing: 1) {
                     MoneyText(cents: c["profitCents"].i).font(.headline).foregroundStyle(c["profitCents"].i >= 0 ? Brand.good : Brand.bad)
@@ -310,11 +301,11 @@ struct JobDetailView: View {
                 }
             }
             if c["labourEstimated"].truthy {
-                Callout(text: "No usable check-in time was logged, so labour is estimated from the scheduled duration. Check cleaners in and out on the job to cost it on real hours.", tone: .normal)
+                Callout(text: t("x.noUsableCheckInTimeWas"), tone: .normal)
             }
             let noRate = c["staffWithoutRate"].array.map(\.str)
             if !noRate.isEmpty {
-                Callout(text: "\(noRate.joined(separator: ", ")) \(noRate.count > 1 ? "have" : "has") no pay rate set, so they add nothing to labour. Set it on the staff record.")
+                Callout(text: t("x.noPayRateSetSoThey", "\(noRate.joined(separator: ", "))", "\(noRate.count > 1 ? "have" : "has")"))
             }
         } header: {
             HStack { Text(t("job.costing")); Spacer(); if !isStaff { Button(t("common.edit")) { sheet = .costing }.font(.caption) } }
@@ -326,14 +317,14 @@ struct JobDetailView: View {
             if !isStaff {
                 // jobs.reschedule is owner/admin in the registry.
                 Button { sheet = .resched } label: { Label(t("bk.reschedule"), systemImage: "calendar.badge.clock") }
-                Button { sheet = .price } label: { Label("Edit amount", systemImage: "banknote") }
-                Button { sheet = .costing } label: { Label("Edit job costing", systemImage: "list.bullet.rectangle") }
-                Button { sheet = .move } label: { Label("Change customer", systemImage: "arrow.left.arrow.right") }
+                Button { sheet = .price } label: { Label(t("x.editAmount"), systemImage: "banknote") }
+                Button { sheet = .costing } label: { Label(t("x.editJobCosting"), systemImage: "list.bullet.rectangle") }
+                Button { sheet = .move } label: { Label(t("x.changeCustomer"), systemImage: "arrow.left.arrow.right") }
                 Button { sheet = .assign } label: { Label(t("job.cleaners"), systemImage: "person.2") }
             }
             Button { sheet = .notes } label: { Label(t("common.notes"), systemImage: "note.text") }
             if let b = j["bookingId"].nonEmpty, !isStaff {
-                Button { Router.shared.push(.booking(b)) } label: { Label("View booking", systemImage: "calendar") }
+                Button { Router.shared.push(.booking(b)) } label: { Label(t("x.viewBooking"), systemImage: "calendar") }
             }
         } label: { Image(systemName: "ellipsis.circle") }
     }
@@ -361,12 +352,12 @@ struct JobDetailView: View {
     private func addChecklist() async {
         let label = newChecklist.trimmingCharacters(in: .whitespaces)
         guard !label.isEmpty else { return }
-        await run("Updated") { try await API.shared.call("jobs.addChecklistItem", ["jobId": .string(id), "label": .string(label)]) }
+        await run(t("x.updated")) { try await API.shared.call("jobs.addChecklistItem", ["jobId": .string(id), "label": .string(label)]) }
         newChecklist = ""
     }
 
     private func removePhoto(_ p: JSON) async {
-        do { try await API.shared.call("jobs.deletePhoto", ["photoId": .string(p.id)]); toast("Photo removed"); await load() }
+        do { try await API.shared.call("jobs.deletePhoto", ["photoId": .string(p.id)]); toast(t("x.photoRemoved")); await load() }
         catch { toast(error.localizedDescription, error: true) }
     }
 }
@@ -400,26 +391,26 @@ struct PhotosSection: View {
 
     var body: some View {
         Section {
-            Picker("Kind", selection: $kind) {
-                Text("Before").tag("BEFORE"); Text("After").tag("AFTER"); Text("Attachment").tag("ATTACHMENT")
+            Picker(t("x.kind"), selection: $kind) {
+                Text(t("x.before")).tag("BEFORE"); Text(t("x.after")).tag("AFTER"); Text(t("x.attachment")).tag("ATTACHMENT")
             }
             .pickerStyle(.segmented)
             HStack(spacing: 10) {
-                Button { camera = true } label: { Label("Camera", systemImage: "camera").frame(maxWidth: .infinity) }
+                Button { camera = true } label: { Label(t("x.camera"), systemImage: "camera").frame(maxWidth: .infinity) }
                     .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-                PhotosPicker(selection: $pickerItem, matching: .images) { Label("Library", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity) }
+                PhotosPicker(selection: $pickerItem, matching: .images) { Label(t("x.library"), systemImage: "photo.on.rectangle").frame(maxWidth: .infinity) }
             }
             .buttonStyle(.bordered).disabled(busy)
-            if busy { HStack { ProgressView(); Text("Uploading…").foregroundStyle(.secondary) } }
+            if busy { HStack { ProgressView(); Text(t("x.uploading")).foregroundStyle(.secondary) } }
             let photos = job["photos"].array
-            if photos.isEmpty { Text("No photos yet").font(.footnote).foregroundStyle(.secondary) }
+            if photos.isEmpty { Text(t("x.noPhotosYet")).font(.footnote).foregroundStyle(.secondary) }
             else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                     ForEach(photos.rows()) { p in
                         PhotoTile(photo: p.json)
                             .onTapGesture { onView(p.json) }
                             .contextMenu {
-                                if canDelete { Button("Remove this photo", role: .destructive) { onDelete(p.json) } }
+                                if canDelete { Button(t("x.removeThisPhoto2"), role: .destructive) { onDelete(p.json) } }
                             }
                     }
                 }
@@ -444,7 +435,7 @@ struct PhotosSection: View {
             let (data, mime, name) = try ImageUpload.jpeg(image)
             let url = try await API.shared.upload(data, filename: name, mime: mime)
             try await API.shared.call("jobs.addPhoto", ["jobId": .string(job.id), "url": .string(url), "kind": .string(kind)])
-            toast("Photo added")
+            toast(t("x.photoAdded"))
             await onDone()
         } catch { toast(error.localizedDescription, error: true) }
         busy = false
@@ -465,7 +456,7 @@ struct PhotoTile: View {
                 AsyncImage(url: URL(string: url)) { phase in
                     switch phase {
                     case .success(let img): img.resizable().scaledToFill()
-                    case .failure: VStack(spacing: 2) { Text("⚠️"); Text("Image will not load").font(.caption2).foregroundStyle(.secondary) }
+                    case .failure: VStack(spacing: 2) { Text("⚠️"); Text(t("x.imageWillNotLoad")).font(.caption2).foregroundStyle(.secondary) }
                     default: ProgressView()
                     }
                 }
@@ -490,7 +481,7 @@ struct PhotoViewer: View {
                 AsyncImage(url: URL(string: photo["url"].str)) { phase in
                     switch phase {
                     case .success(let img): img.resizable().scaledToFit()
-                    case .failure: Text("Image will not load").foregroundStyle(.white)
+                    case .failure: Text(t("x.imageWillNotLoad")).foregroundStyle(.white)
                     default: ProgressView().tint(.white)
                     }
                 }
@@ -579,7 +570,7 @@ struct AssignSheet: View {
                     }
                     .disabled(!on && !(a?["available"].truthy ?? false))
                 }
-                Section { Text("The first cleaner chosen is the lead.").font(.footnote).foregroundStyle(.secondary) }
+                Section { Text(t("x.theFirstCleanerChosenIsThe")).font(.footnote).foregroundStyle(.secondary) }
             }
             .navigationTitle(t("job.cleaners"))
             .navigationBarTitleDisplayMode(.inline)
@@ -600,7 +591,7 @@ struct AssignSheet: View {
     }
     private func go() async {
         busy = true
-        do { try await API.shared.call("jobs.assignStaff", ["jobId": .string(job.id), "staffIds": JSON(ids)]); toast("Cleaners updated"); await onDone(); dismiss() }
+        do { try await API.shared.call("jobs.assignStaff", ["jobId": .string(job.id), "staffIds": JSON(ids)]); toast(t("x.cleanersUpdated")); await onDone(); dismiss() }
         catch { toast(error.localizedDescription, error: true) }
         busy = false
     }
@@ -614,7 +605,7 @@ struct JobRescheduleSheet: View {
     @State private var busy = false
     var body: some View {
         NavigationStack {
-            Form { DatePicker("New date & time", selection: $when) }
+            Form { DatePicker(t("x.newDateTime"), selection: $when) }
                 .navigationTitle(t("bk.reschedule"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -627,7 +618,7 @@ struct JobRescheduleSheet: View {
     }
     private func go() async {
         busy = true
-        do { try await API.shared.call("jobs.reschedule", ["jobId": .string(job.id), "scheduledAt": .string(Fmt.iso(Fmt.toMinute(when)))]); toast("Job rescheduled"); await onDone(); dismiss() }
+        do { try await API.shared.call("jobs.reschedule", ["jobId": .string(job.id), "scheduledAt": .string(Fmt.iso(Fmt.toMinute(when)))]); toast(t("x.jobRescheduled")); await onDone(); dismiss() }
         catch { toast(error.localizedDescription, error: true) }
         busy = false
     }
@@ -657,7 +648,7 @@ struct JobNotesSheet: View {
     }
     private func go() async {
         busy = true
-        do { try await API.shared.call("jobs.update", ["jobId": .string(job.id), "internalNotes": .string(internalNotes), "staffNotes": .string(staffNotes)]); toast("Notes saved"); await onDone(); dismiss() }
+        do { try await API.shared.call("jobs.update", ["jobId": .string(job.id), "internalNotes": .string(internalNotes), "staffNotes": .string(staffNotes)]); toast(t("x.notesSaved")); await onDone(); dismiss() }
         catch { toast(error.localizedDescription, error: true) }
         busy = false
     }
@@ -674,14 +665,14 @@ struct PriceSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    MoneyField(label: "Amount charged", text: $amount)
-                } footer: { Text("Updates the booking, the job and the invoice together.") }
+                    MoneyField(label: t("x.amountCharged"), text: $amount)
+                } footer: { Text(t("x.updatesTheBookingTheJobAnd")) }
                 Section {
-                    Text("Currently \(Fmt.moneyUI(job["revenueCents"].i)). Money already received stays received — the invoice simply goes back to part-paid if the new amount is higher.")
+                    Text(t("x.currentlyMoneyAlreadyReceivedStaysReceived", "\(Fmt.moneyUI(job["revenueCents"].i))"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Edit amount · \(job["ref"].str)")
+            .navigationTitle(t("x.editAmount2", "\(job["ref"].str)"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } }
@@ -696,7 +687,7 @@ struct PriceSheet: View {
         do {
             let r = try await API.shared.call("jobs.setPrice", ["jobId": .string(job.id), "amountCents": .number(Double(Fmt.toCents(amount)))])
             let inv = r["invoice"]
-            toast(inv.exists && inv["outstandingCents"].i > 0 ? "Updated — \(Fmt.money(inv["outstandingCents"].i)) now outstanding on \(inv["ref"].str)" : "Amount updated")
+            toast(inv.exists && inv["outstandingCents"].i > 0 ? t("x.updatedNowOutstandingOn", "\(Fmt.money(inv["outstandingCents"].i))", "\(inv["ref"].str)") : t("x.amountUpdated"))
             await onDone(); dismiss()
         } catch { toast(error.localizedDescription, error: true) }
         busy = false
@@ -715,9 +706,9 @@ struct MoveCustomerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section { Text("Currently filed under \(job["customer"]["name"].str). The amount does not change — only whose record it sits on.").font(.footnote).foregroundStyle(.secondary) }
+                Section { Text(t("x.currentlyFiledUnderTheAmountDoes", "\(job["customer"]["name"].str)")).font(.footnote).foregroundStyle(.secondary) }
                 let rows = data.filter { $0.id != job["customerId"].str }
-                if rows.isEmpty { Text("No match").foregroundStyle(.secondary) }
+                if rows.isEmpty { Text(t("x.noMatch")).foregroundStyle(.secondary) }
                 ForEach(rows.rows()) { c in
                     Button { target = c.json } label: {
                         HStack {
@@ -729,8 +720,8 @@ struct MoveCustomerSheet: View {
                     .disabled(busy)
                 }
             }
-            .searchable(text: $q, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search name, phone or company")
-            .navigationTitle("Change customer · \(job["ref"].str)")
+            .searchable(text: $q, placement: .navigationBarDrawer(displayMode: .always), prompt: t("x.searchNamePhoneOrCompany2"))
+            .navigationTitle(t("x.changeCustomer2", "\(job["ref"].str)"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } } }
             .task(id: q) {
@@ -738,16 +729,16 @@ struct MoveCustomerSheet: View {
                 input.set("query", .orOmit(q))
                 data = (try? await API.shared.call("customers.search", input))?.array ?? []
             }
-            .confirmationDialog("Move job?", isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }), titleVisibility: .visible) {
-                Button("Move") { if let tg = target { Task { await go(tg) } } }
+            .confirmationDialog(t("x.moveJob"), isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }), titleVisibility: .visible) {
+                Button(t("x.move")) { if let tg = target { Task { await go(tg) } } }
             } message: {
-                Text("Move \(job["ref"].str) from \(job["customer"]["name"].str) to \(target?["name"].str ?? "")? The booking, invoice and any payments move too.")
+                Text(t("x.moveFromToTheBookingInvoice", "\(job["ref"].str)", "\(job["customer"]["name"].str)", "\(target?["name"].str ?? "")"))
             }
         }
     }
     private func go(_ c: JSON) async {
         busy = true
-        do { let r = try await API.shared.call("jobs.reassignCustomer", ["jobId": .string(job.id), "customerId": .string(c.id)]); toast("Moved to \(r["to"].str)"); await onDone(); dismiss() }
+        do { let r = try await API.shared.call("jobs.reassignCustomer", ["jobId": .string(job.id), "customerId": .string(c.id)]); toast(t("x.movedTo", "\(r["to"].str)")); await onDone(); dismiss() }
         catch { toast(error.localizedDescription, error: true) }
         busy = false
     }

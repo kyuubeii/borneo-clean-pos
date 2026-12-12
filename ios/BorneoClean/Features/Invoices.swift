@@ -35,10 +35,10 @@ struct InvoicesView: View {
             Section {
                 StatGrid {
                     StatTile(label: t("dash.outstanding"), value: Fmt.moneyUI(out?["totalOutstandingCents"].i ?? 0), tone: .warn)
-                    StatTile(label: "Overdue", value: Fmt.moneyUI(out?["overdueCents"].i ?? 0), sub: "\(out?["overdueInvoices"].i ?? 0) invoices",
+                    StatTile(label: t("x.overdue"), value: Fmt.moneyUI(out?["overdueCents"].i ?? 0), sub: "\(out?["overdueInvoices"].i ?? 0) invoices",
                              tone: (out?["overdueCents"].i ?? 0) > 0 ? .bad : .normal)
-                    StatTile(label: "Open invoices", value: "\(out?["openInvoices"].i ?? 0)")
-                    StatTile(label: "Customers owing", value: "\(out?["byCustomer"].array.count ?? 0)")
+                    StatTile(label: t("x.openInvoices"), value: "\(out?["openInvoices"].i ?? 0)")
+                    StatTile(label: t("x.customersOwing"), value: "\(out?["byCustomer"].array.count ?? 0)")
                 }
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
@@ -47,7 +47,7 @@ struct InvoicesView: View {
                     Text("\(t("common.all")) \(t("common.status").lowercased())").tag("")
                     ForEach(["DRAFT", "SENT", "PARTIAL", "PAID", "OVERDUE", "VOID"], id: \.self) { Text(t("inv.status.\($0)")).tag($0) }
                 }
-                Toggle("Unpaid only", isOn: $unpaid)
+                Toggle(t("x.unpaidOnly"), isOn: $unpaid)
             }
             LoadErrorView(error: error) { Task { await load() } }
             if data == nil && error == nil { LoadingRow() }
@@ -90,7 +90,7 @@ struct InvoicesView: View {
                     }
                     .swipeActions {
                         if canDelete { Button(t("common.delete"), role: .destructive) { deleting = i.json }.tint(.red) }
-                        if canVoid && i["status"].str != "VOID" { Button("Void") { voiding = i.json }.tint(.orange) }
+                        if canVoid && i["status"].str != "VOID" { Button(t("x.void")) { voiding = i.json }.tint(.orange) }
                     }
                     }
                 }
@@ -122,7 +122,7 @@ struct InvoicesView: View {
                             }
                             Text(i["customer"].str).font(.body.weight(.medium))
                             HStack {
-                                Text("\(i["issuedAt"].date.map(Fmt.date) ?? "") · due ").foregroundStyle(.secondary)
+                                Text(t("x.due", "\(i["issuedAt"].date.map(Fmt.date) ?? "")")).foregroundStyle(.secondary)
                                 + Text(i["dueAt"].date.map(Fmt.date) ?? "—").foregroundStyle(i["overdue"].truthy ? Color.red : .secondary)
                                 Spacer()
                             }
@@ -163,7 +163,7 @@ struct InvoicesView: View {
         busyId = inv.id
         do {
             try await API.shared.call("invoices.updateStatus", ["invoiceId": .string(inv.id), "status": .string(next)])
-            toast(next == "VOID" ? "\(inv["ref"].str) voided" : "\(inv["ref"].str) set to \(next.lowercased())")
+            toast(next == "VOID" ? t("x.voided", "\(inv["ref"].str)") : t("x.setTo", "\(inv["ref"].str)", "\(next.lowercased())"))
             await load()
         } catch { toast(humanError(error.localizedDescription), error: true) }
         busyId = nil
@@ -182,14 +182,14 @@ private struct InvoiceListSheets: ViewModifier {
         content
         .refreshable { await load() }
         .onChange(of: app.refreshTick) { Task { await load() } }
-        .confirmationDialog("Void this invoice?", isPresented: Binding(get: { voiding != nil }, set: { if !$0 { voiding = nil } }), titleVisibility: .visible) {
-            Button("Void \(voiding?["ref"].str ?? "")", role: .destructive) { if let v = voiding { Task { await setStatus(v, "VOID") } } }
-        } message: { Text("The record and any payments are kept; it simply stops counting as owed.") }
+        .confirmationDialog(t("x.voidThisInvoice"), isPresented: Binding(get: { voiding != nil }, set: { if !$0 { voiding = nil } }), titleVisibility: .visible) {
+            Button(t("x.void2", "\(voiding?["ref"].str ?? "")"), role: .destructive) { if let v = voiding { Task { await setStatus(v, "VOID") } } }
+        } message: { Text(t("x.theRecordAndAnyPaymentsAre")) }
         .sheet(item: Binding(get: { deleting.map { Row($0) } }, set: { deleting = $0?.json })) { r in
-            ConfirmDeleteSheet(title: "Delete invoice permanently", action: "invoices.delete", input: ["invoiceId": .string(r.id)],
-                               confirmText: r["ref"].str, confirmLabel: "the invoice reference",
-                               message: "Invoice \(r["ref"].str) for \(r["customer"].str) and its line items are removed for good. It will disappear from your takings and outstanding figures. This cannot be undone.\n\nIt is refused once any payment has been recorded against it.",
-                               alternative: "To cancel an invoice that has already gone out, close this and use Void — the record and any payments are kept, it just stops counting as owed.",
+            ConfirmDeleteSheet(title: t("x.deleteInvoicePermanently"), action: "invoices.delete", input: ["invoiceId": .string(r.id)],
+                               confirmText: r["ref"].str, confirmLabel: t("x.theInvoiceReference"),
+                               message: t("x.invoiceForAndItsLineItems", "\(r["ref"].str)", "\(r["customer"].str)"),
+                               alternative: t("x.toCancelAnInvoiceThatHas"),
                                onDone: { Task { await load() } })
         }
     }
@@ -222,7 +222,7 @@ struct InvoiceDetailView: View {
                         Spacer()
                         StatusBadge(status: inv["status"].str, label: t("inv.status.\(inv["status"].str)"))
                     }
-                    Button { showDoc = true } label: { Label("View / print \(inv["ref"].str)", systemImage: "doc.richtext") }
+                    Button { showDoc = true } label: { Label(t("x.viewPrint", "\(inv["ref"].str)"), systemImage: "doc.richtext") }
                 }
 
                 Section(t("inv.items")) {
@@ -286,7 +286,7 @@ struct InvoiceDetailView: View {
                     Menu {
                         if inv["balance"].i > 0 && inv["status"].str != "VOID" { Button { pay = true } label: { Label(t("inv.recordPayment"), systemImage: "banknote") } }
                         if app.user?.can(ADMIN_UP) == true && inv["paid"].i > 0 && inv["status"].str != "VOID" {
-                            Button { refund = true } label: { Label("Refund", systemImage: "arrow.uturn.backward") }
+                            Button { refund = true } label: { Label(t("x.refund"), systemImage: "arrow.uturn.backward") }
                         }
                         Button { showDoc = true } label: { Label(t("common.print"), systemImage: "printer") }
                         NavigationLink(value: Route.customer(inv["customerId"].str)) { Label(t("common.customer"), systemImage: "person") }
@@ -340,24 +340,24 @@ struct PaySheet: View {
                 Section { KV(k: t("inv.balance"), v: Fmt.moneyUI(invoice["balance"].i)) }
                 Section {
                     MoneyField(label: t("common.amount"), text: $amount)
-                    Picker("Method", selection: $method) { ForEach(METHODS, id: \.self) { Text($0).tag($0) } }
+                    Picker(t("x.method"), selection: $method) { ForEach(METHODS, id: \.self) { Text($0).tag($0) } }
                     Picker(t("pay.receivedBy"), selection: $receivedById) {
                         Text(t("pay.me")).tag("")
                         ForEach(staff.rows()) { s in Text(s["name"].str).tag(s.id) }
                     }
-                    TextField("Reference (\(t("common.optional")))", text: $reference)
-                } footer: { Text(receivedById.isEmpty ? "Partial payments are supported." : t("pay.keptHint")) }
+                    TextField(t("x.reference", "\(t("common.optional"))"), text: $reference)
+                } footer: { Text(receivedById.isEmpty ? t("x.partialPaymentsAreSupported") : t("pay.keptHint")) }
             }
             .navigationTitle(t("inv.recordPayment"))
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(busy)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() }.disabled(busy) }
-                ToolbarItem(placement: .confirmationAction) { Button(busy ? t("common.saving") : "Record") { check() }.disabled(busy) }
+                ToolbarItem(placement: .confirmationAction) { Button(busy ? t("common.saving") : t("x.record")) { check() }.disabled(busy) }
             }
             .onAppear { amount = Fmt.fixed2(invoice["balance"].i); reference = ""; receivedById = "" }
             .task { if let v = try? await API.shared.call("staff.list", [:]) { staff = v.array } }
-            .confirmationDialog("Record \(Fmt.money(Fmt.toCents(amount))) by \(method) against \(invoice["ref"].str)?", isPresented: $confirming, titleVisibility: .visible) {
+            .confirmationDialog(t("x.recordByAgainst", "\(Fmt.money(Fmt.toCents(amount)))", "\(method)", "\(invoice["ref"].str)"), isPresented: $confirming, titleVisibility: .visible) {
                 Button(t("inv.recordPayment")) { Task { await go() } }
             }
         }
@@ -366,7 +366,7 @@ struct PaySheet: View {
 
     private func check() {
         let c = Fmt.toCents(amount)
-        if c <= 0 || c > invoice["balance"].i { return toast("Enter an amount greater than zero and no more than the balance", error: true) }
+        if c <= 0 || c > invoice["balance"].i { return toast(t("x.enterAnAmountGreaterThanZero"), error: true) }
         confirming = true
     }
 
@@ -375,7 +375,7 @@ struct PaySheet: View {
         var input: JSON = ["invoiceId": .string(invoice.id), "amountCents": .number(Double(Fmt.toCents(amount))), "method": .string(method)]
         input.set("reference", .orOmit(reference))
         input.set("receivedById", .orOmit(receivedById))
-        do { try await API.shared.call("payments.record", input); toast("Payment recorded"); await onDone(); dismiss() }
+        do { try await API.shared.call("payments.record", input); toast(t("x.paymentRecorded")); await onDone(); dismiss() }
         catch { toast(error.localizedDescription, error: true) }
         busy = false
     }
@@ -398,20 +398,20 @@ struct RefundSheet: View {
                 Section { KV(k: t("inv.paid"), v: Fmt.moneyUI(invoice["paid"].i)) }
                 Section {
                     MoneyField(label: t("common.amount"), text: $amount)
-                    Picker("Method", selection: $method) { ForEach(METHODS, id: \.self) { Text($0).tag($0) } }
-                    TextField("Reason (\(t("common.optional")))", text: $note)
-                } footer: { Text("Cannot exceed what has been paid.") }
+                    Picker(t("x.method"), selection: $method) { ForEach(METHODS, id: \.self) { Text($0).tag($0) } }
+                    TextField(t("x.reason", "\(t("common.optional"))"), text: $note)
+                } footer: { Text(t("x.cannotExceedWhatHasBeenPaid")) }
             }
-            .navigationTitle("Record a refund")
+            .navigationTitle(t("x.recordARefund"))
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(busy)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() }.disabled(busy) }
-                ToolbarItem(placement: .confirmationAction) { Button(busy ? t("common.saving") : "Refund") { check() }.disabled(busy).tint(.red) }
+                ToolbarItem(placement: .confirmationAction) { Button(busy ? t("common.saving") : t("x.refund")) { check() }.disabled(busy).tint(.red) }
             }
             .onAppear { amount = Fmt.fixed2(invoice["paid"].i); note = "" }
-            .confirmationDialog("Refund \(Fmt.money(Fmt.toCents(amount))) on \(invoice["ref"].str)?", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Record refund", role: .destructive) { Task { await go() } }
+            .confirmationDialog(t("x.refundOn", "\(Fmt.money(Fmt.toCents(amount)))", "\(invoice["ref"].str)"), isPresented: $confirming, titleVisibility: .visible) {
+                Button(t("x.recordRefund"), role: .destructive) { Task { await go() } }
             }
         }
         .presentationDetents([.medium, .large])
@@ -419,8 +419,8 @@ struct RefundSheet: View {
 
     private func check() {
         let c = Fmt.toCents(amount)
-        if c <= 0 { return toast("Enter an amount to refund", error: true) }
-        if c > invoice["paid"].i { return toast("That is more than has been paid on this invoice", error: true) }
+        if c <= 0 { return toast(t("x.enterAnAmountToRefund"), error: true) }
+        if c > invoice["paid"].i { return toast(t("x.thatIsMoreThanHasBeen"), error: true) }
         confirming = true
     }
 
@@ -428,7 +428,7 @@ struct RefundSheet: View {
         busy = true
         var input: JSON = ["invoiceId": .string(invoice.id), "amountCents": .number(Double(Fmt.toCents(amount))), "method": .string(method)]
         input.set("note", .orOmit(note))
-        do { try await API.shared.call("payments.refund", input); toast("Refund recorded"); await onDone(); dismiss() }
+        do { try await API.shared.call("payments.refund", input); toast(t("x.refundRecorded")); await onDone(); dismiss() }
         catch { toast(humanError(error.localizedDescription), error: true) }
         busy = false
     }
@@ -450,15 +450,15 @@ struct PaymentsView: View {
         List {
             Section {
                 StatGrid {
-                    StatTile(label: "Received", value: Fmt.moneyUI(received), sub: "\(data?.count ?? 0) payments", tone: .good)
+                    StatTile(label: t("x.received"), value: Fmt.moneyUI(received), sub: "\(data?.count ?? 0) payments", tone: .good)
                     StatTile(label: t("dash.outstanding"), value: Fmt.moneyUI(out?["totalOutstandingCents"].i ?? 0), tone: .warn)
-                    StatTile(label: "Overdue", value: Fmt.moneyUI(out?["overdueCents"].i ?? 0), tone: .bad)
-                    StatTile(label: "Customers owing", value: "\(out?["byCustomer"].array.count ?? 0)")
+                    StatTile(label: t("x.overdue"), value: Fmt.moneyUI(out?["overdueCents"].i ?? 0), tone: .bad)
+                    StatTile(label: t("x.customersOwing"), value: "\(out?["byCustomer"].array.count ?? 0)")
                 }
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             LoadErrorView(error: error) { Task { await load() } }
-            Section("Payment history") {
+            Section(t("x.paymentHistory")) {
                 if data == nil && error == nil { LoadingRow() }
                 else if data?.isEmpty == true { Text(t("common.empty")).foregroundStyle(.secondary) }
                 ForEach((data ?? []).rows()) { p in
@@ -466,7 +466,7 @@ struct PaymentsView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(p["ref"].str).font(.subheadline.weight(.medium))
-                                if p["isRefund"].truthy { Tag(text: "Refund", bg: Color(hex: 0xFEF2F2), fg: .red) }
+                                if p["isRefund"].truthy { Tag(text: t("x.refund"), bg: Color(hex: 0xFEF2F2), fg: .red) }
                                 Tag(text: p["method"].str)
                             }
                             Text(p["customer"].str).font(.subheadline)
@@ -478,9 +478,9 @@ struct PaymentsView: View {
                     .swipeActions { if canDelete { Button(t("common.delete"), role: .destructive) { deleting = p.json }.tint(.red) } }
                 }
             }
-            Section("Who owes money") {
+            Section(t("x.whoOwesMoney")) {
                 let owing = out?["byCustomer"].array ?? []
-                if owing.isEmpty { Text("Everyone's paid up").foregroundStyle(.secondary) }
+                if owing.isEmpty { Text(t("x.everyoneSPaidUp")).foregroundStyle(.secondary) }
                 ForEach(owing.rows(key: "customerId")) { c in
                     NavigationLink(value: Route.customer(c["customerId"].str)) {
                         HStack {
@@ -498,7 +498,7 @@ struct PaymentsView: View {
         .navigationTitle(t("nav.payments"))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Picker("Period", selection: $days) {
+                Picker(t("x.period"), selection: $days) {
                     ForEach([7, 30, 90, 365], id: \.self) { d in Text(t("common.lastDays").replacingOccurrences(of: "{n}", with: "\(d)")).tag(d) }
                 }
                 .pickerStyle(.menu)
@@ -508,10 +508,10 @@ struct PaymentsView: View {
         .refreshable { await load() }
         .onChange(of: app.refreshTick) { Task { await load() } }
         .sheet(item: Binding(get: { deleting.map { Row($0) } }, set: { deleting = $0?.json })) { r in
-            ConfirmDeleteSheet(title: "Delete payment entry permanently", action: "payments.delete", input: ["paymentId": .string(r.id)],
-                               confirmText: r["ref"].str, confirmLabel: "the payment reference",
-                               message: "Payment \(r["ref"].str) from \(r["customer"].str) is removed for good, and your takings will change by \(Fmt.moneyUI(abs(r["amountCents"].i))).\(r["invoiceRef"].nonEmpty.map { " Invoice \($0) will be re-checked and may go back to unpaid." } ?? "")\n\nUse this only for an entry recorded in error — a typo, or the same payment entered twice. This cannot be undone.",
-                               alternative: "If the money was genuinely returned to the customer, record a refund on the invoice instead. That keeps both entries and leaves an honest trail.",
+            ConfirmDeleteSheet(title: t("x.deletePaymentEntryPermanently"), action: "payments.delete", input: ["paymentId": .string(r.id)],
+                               confirmText: r["ref"].str, confirmLabel: t("x.thePaymentReference"),
+                               message: t("x.paymentFromIsRemovedForGood", "\(r["ref"].str)", "\(r["customer"].str)", "\(Fmt.moneyUI(abs(r["amountCents"].i)))", "\(r["invoiceRef"].nonEmpty.map { t("x.invoiceWillBeReCheckedAnd", "\($0)") } ?? "")"),
+                               alternative: t("x.ifTheMoneyWasGenuinelyReturned"),
                                onDone: { Task { await load() } })
         }
     }

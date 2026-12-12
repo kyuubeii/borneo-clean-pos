@@ -65,7 +65,7 @@ struct LoginView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showServer = true } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Server")
+                        .accessibilityLabel(t("x.server"))
                 }
             }
             .sheet(isPresented: $showServer) { ServerSheet() }
@@ -85,7 +85,7 @@ struct LoginView: View {
 struct LanguagePicker: View {
     @State private var app = AppState.shared
     var body: some View {
-        Picker("Language", selection: $app.locale) {
+        Picker(t("x.language"), selection: $app.locale) {
             Text("Eng").tag(Locale2.en)
             Text("中文").tag(Locale2.zh)
         }
@@ -105,12 +105,12 @@ struct ServerSheet: View {
                 Section {
                     TextField(API.defaultServer, text: $url)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                } header: { Text("Server") } footer: {
-                    Text("Leave this as \(API.defaultServer) unless you were told otherwise.")
+                } header: { Text(t("x.server")) } footer: {
+                    Text(t("x.leaveThisAsUnlessYouWere", "\(API.defaultServer)"))
                 }
-                Section { Button("Reset to default") { url = API.defaultServer } }
+                Section { Button(t("x.resetToDefault")) { url = API.defaultServer } }
             }
-            .navigationTitle("Server")
+            .navigationTitle(t("x.server"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } }
