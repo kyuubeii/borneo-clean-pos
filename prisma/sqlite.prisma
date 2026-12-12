@@ -85,6 +85,9 @@ model Address {
   postcode   String?
   isPrimary  Boolean @default(false)
   accessNotes String?
+  /// The pin the customer shared from Waze or Google Maps. Opens the exact spot
+  /// when a search on the written address would land somewhere else.
+  mapUrl     String?
   bookings   Booking[]
   jobs       Job[]
 }

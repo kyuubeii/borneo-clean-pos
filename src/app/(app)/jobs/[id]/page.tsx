@@ -7,6 +7,8 @@ import PageHeader from "@/components/PageHeader";
 import { fmtDateTime, toInput, minsToLabel, isoDate } from "@/lib/dates";
 import { toCents, fmt } from "@/lib/money";
 import { useIsStaff } from "@/components/UserProvider";
+import { AddressLink, PhoneLink } from "@/components/ContactLinks";
+import { addressLine } from "@/lib/contact";
 
 const NEXT: Record<string, string> = { SCHEDULED: "EN_ROUTE", EN_ROUTE: "IN_PROGRESS", IN_PROGRESS: "COMPLETED" };
 
@@ -71,8 +73,8 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
             </div>
             <dl className="grid gap-3 sm:grid-cols-2">
               <Row k={t("common.customer")} v={<Link href={`/customers/${j.customerId}`} className="text-brand-600 hover:underline">{j.customer.name}</Link>} />
-              <Row k={t("common.phone")} v={j.customer.phone ? <a href={`tel:${j.customer.phone}`} className="text-brand-600">{j.customer.phone}</a> : "—"} />
-              <Row k={t("common.address")} v={j.address ? [j.address.line1, j.address.line2, j.address.city, j.address.postcode].filter(Boolean).join(", ") : "—"} />
+              <Row k={t("common.phone")} v={j.customer.phone ? <PhoneLink phone={j.customer.phone} /> : "—"} />
+              <Row k={t("common.address")} v={j.address ? <AddressLink address={addressLine(j.address)} mapUrl={j.address.mapUrl} /> : "—"} />
               <Row k={t("common.duration")} v={minsToLabel(j.durationMin)} />
             </dl>
             {j.address?.accessNotes && <div className="mt-3 rounded-lg bg-ink-50 p-2.5 text-xs text-ink-600">🔑 {j.address.accessNotes}</div>}
@@ -122,7 +124,6 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
               : j.assignments.map((a: any) => {
                 const mine = j.timeEntries.filter((e: any) => e.staffId === a.staffId);
                 const mins = mine.reduce((x: number, e: any) => x + (e.endAt ? (new Date(e.endAt).getTime() - new Date(e.startAt).getTime()) / 60000 : 0), 0);
-                const isOpen = mine.some((e: any) => !e.endAt);
                 return (
                   <div key={a.id} className="px-4 py-2.5">
                     <div className="flex items-center gap-2.5">
@@ -133,13 +134,6 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
                         <p className="text-[11px] text-ink-400">{a.isLead ? "Lead · " : ""}{minsToLabel(Math.round(mins))} tracked</p>
                       </div>
                     </div>
-                    {j.status !== "COMPLETED" && j.status !== "CANCELLED" && (
-                      <button disabled={busy}
-                        onClick={() => run(() => callAction(isOpen ? "staff.checkOut" : "staff.checkIn", { jobId: id, staffId: a.staffId }), isOpen ? "Checked out" : "Checked in")}
-                        className={`${isOpen ? "btn-outline" : "btn-primary"} btn-sm mt-2 w-full`}>
-                        {isOpen ? t("job.checkOut") : t("job.checkIn")}
-                      </button>
-                    )}
                   </div>
                 );
               })}

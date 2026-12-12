@@ -38,6 +38,7 @@ try {
   run("tsx", ["scripts/collect.test.ts"], { POLISH_TEST_CLIENT: clientPath });
   run("tsx", ["scripts/ledger.test.ts"], { POLISH_TEST_CLIENT: clientPath });
   run("tsx", ["scripts/ai-tools.test.ts"], { POLISH_TEST_CLIENT: clientPath });
+  run("tsx", ["scripts/contact.test.ts"], { POLISH_TEST_CLIENT: clientPath });
   run("tsx", ["scripts/clock.test.ts"], { TZ: "UTC" });
   }
 } finally {

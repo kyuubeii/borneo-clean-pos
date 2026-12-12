@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "../db";
-import { clearableText } from "../schema";
+import { clearableText, mapLink } from "../schema";
 import { defineAction, ActionError } from "../registry";
 
 const ALL = ["OWNER", "ADMIN"] as const;
@@ -67,7 +67,7 @@ defineAction({
     company: z.string().optional(), notes: z.string().optional(),
     address: z.object({ label: z.string().default("Home"), line1: z.string(), line2: z.string().optional(),
       city: z.string().optional(), state: z.string().optional(), postcode: z.string().optional(),
-      accessNotes: z.string().optional() }).optional(),
+      accessNotes: z.string().optional(), mapUrl: mapLink() }).optional(),
   }),
   handler: async (i) => db.customer.create({
     data: { name: i.name, email: i.email, phone: i.phone, company: i.company, notes: i.notes,
@@ -95,11 +95,12 @@ defineAction({
 
 defineAction({
   name: "customers.addAddress",
-  description: "Add another service address to an existing customer.",
+  description: "Add another service address to an existing customer. mapUrl is the Waze or Google Maps link the customer shared for the exact spot.",
   category: "Customers", roles: [...ALL],
   input: z.object({ customerId: z.string(), label: z.string().default("Site"), line1: z.string(),
     line2: z.string().optional(), city: z.string().optional(), state: z.string().optional(),
-    postcode: z.string().optional(), accessNotes: z.string().optional(), isPrimary: z.boolean().default(false) }),
+    postcode: z.string().optional(), accessNotes: z.string().optional(), mapUrl: mapLink(),
+    isPrimary: z.boolean().default(false) }),
   handler: async ({ customerId, ...a }) => {
     if (a.isPrimary) await db.address.updateMany({ where: { customerId }, data: { isPrimary: false } });
     // The first address is the primary one whether or not anyone said so. A

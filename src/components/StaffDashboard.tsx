@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useT } from "./I18nProvider";
-import { useAction, Badge, Money, Empty, Stat, callAction, toast } from "./ui";
+import { useAction, Badge, Money, Empty, Stat } from "./ui";
+import { AddressLink } from "./ContactLinks";
 import PageHeader from "./PageHeader";
 import { fmtTime, fmtDate, minsToLabel } from "@/lib/dates";
 import { useCurrentUser } from "./UserProvider";
@@ -10,15 +11,7 @@ import { useCurrentUser } from "./UserProvider";
 export default function StaffDashboard() {
   const t = useT();
   const me = useCurrentUser();
-  const { data, loading, refresh } = useAction<any>("reports.myDay", {});
-
-  async function toggle(jobId: string, checkedIn: boolean) {
-    if (!me.staffId) return toast("No cleaner profile linked to your account", "err");
-    try {
-      const r = await callAction(checkedIn ? "staff.checkOut" : "staff.checkIn", { jobId, staffId: me.staffId });
-      toast(r?.message ?? (checkedIn ? "Checked out" : "Checked in")); refresh();
-    } catch (e: any) { toast(e.message, "err"); }
-  }
+  const { data, loading } = useAction<any>("reports.myDay", {});
 
   if (loading) return <p className="text-sm text-ink-400">{t("common.loading")}</p>;
 
@@ -38,7 +31,6 @@ export default function StaffDashboard() {
         {!data?.jobs?.length ? <Empty text={t("dash.noJobsToday")} /> : (
           <div className="divide-y divide-ink-50">
             {data.jobs.map((j: any) => {
-              const checkedIn = data.checkedInToJobId === j.id;
               return (
                 <div key={j.id} className="p-4">
                   <div className="flex items-start justify-between gap-2">
@@ -50,17 +42,12 @@ export default function StaffDashboard() {
                     </div>
                     <Badge status={j.status} label={t(`job.status.${j.status}`)} />
                   </div>
-                  {j.address && <p className="mt-1.5 text-xs text-ink-500">📍 {j.address}</p>}
+                  {j.address && <p className="mt-1.5 text-xs">📍 <AddressLink address={j.address} mapUrl={j.mapUrl} /></p>}
                   {j.checklistTotal > 0 && (
                     <p className="mt-1 text-[11px] text-ink-400">{t("job.checklist")}: {j.checklistDone}/{j.checklistTotal}</p>
                   )}
                   <div className="mt-2.5 flex gap-2">
                     <Link href={`/jobs/${j.id}`} className="btn-outline btn-sm flex-1">{t("common.view")}</Link>
-                    {j.status !== "COMPLETED" && j.status !== "CANCELLED" && (
-                      <button onClick={() => toggle(j.id, checkedIn)} className={`${checkedIn ? "btn-outline" : "btn-primary"} btn-sm flex-1`}>
-                        {checkedIn ? t("job.checkOut") : t("job.checkIn")}
-                      </button>
-                    )}
                   </div>
                 </div>
               );

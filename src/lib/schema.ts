@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { extractLink } from "./contact";
 
 /**
  * An optional record ID.
@@ -46,3 +47,20 @@ export const clearableText = () =>
     if (typeof v !== "string") return v ?? undefined;
     return v.trim() === "" ? null : v.trim();
   }, z.string().nullable().optional());
+
+/**
+ * A map pin for an address: the link a customer shares from Waze or Google Maps.
+ *
+ * What gets pasted is usually the whole shared message ("Place name\nhttps://…"),
+ * so the link is picked out of it. Blank clears the pin, like `clearableText`.
+ * Text with no link in it is refused rather than saved as a pin that opens nothing.
+ */
+export const mapLink = () =>
+  z.preprocess((v) => {
+    if (v === null) return null;
+    if (typeof v !== "string") return v ?? undefined;
+    const t = v.trim();
+    if (t === "" || t === "/") return null;
+    return extractLink(t) ?? t;
+  }, z.string().max(2000).refine((s) => /^https?:\/\//i.test(s),
+    "That is not a map link. Paste the link shared from Waze or Google Maps (it starts with https://).").nullable().optional());

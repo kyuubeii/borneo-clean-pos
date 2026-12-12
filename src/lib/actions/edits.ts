@@ -2,7 +2,7 @@ import { assertAvailable, scheduleWrite, setJobStatus } from "../scheduling";
 import { z } from "zod";
 import { categoryIdFor } from "../categories";
 import { db } from "../db";
-import { optionalId, nullableId, optionalText, clearableText } from "../schema";
+import { optionalId, nullableId, optionalText, clearableText, mapLink } from "../schema";
 import { defineAction, ActionError } from "../registry";
 import { totals, syncInvoiceStatus, fmt } from "../money";
 import { setReceipts } from "../notify";
@@ -393,14 +393,14 @@ defineAction({
 
 defineAction({
   name: "customers.updateAddress",
-  description: "Edit one of a customer's service addresses, including its access notes.",
+  description: "Edit one of a customer's service addresses, including its access notes and its map pin (mapUrl: the Waze or Google Maps link the customer shared; empty string clears it).",
   category: "Customers", roles: [...ADMIN],
   // Same rule as customers.update: everything optional on the record can be
   // cleared with an empty string, so the form can take a stale postcode or a
   // door code that changed off the address. line1 is what makes it an address.
   input: z.object({ addressId: z.string(), label: z.string().min(1).optional(), line1: z.string().min(1).optional(),
     line2: clearableText(), city: clearableText(), state: clearableText(),
-    postcode: clearableText(), accessNotes: clearableText(), isPrimary: z.boolean().optional() }),
+    postcode: clearableText(), accessNotes: clearableText(), mapUrl: mapLink(), isPrimary: z.boolean().optional() }),
   handler: async ({ addressId, isPrimary, ...rest }) => {
     const a = await db.address.findUnique({ where: { id: addressId } });
     if (!a) throw new ActionError("Address not found");

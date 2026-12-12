@@ -99,7 +99,7 @@ export function CustomerForm({ open, onClose, onDone, initial }: {
   );
 }
 
-const BLANK_ADDRESS = { label: "Site", line1: "", line2: "", city: "Kuching", state: "Sarawak", postcode: "", accessNotes: "", isPrimary: false };
+const BLANK_ADDRESS = { label: "Site", line1: "", line2: "", city: "Kuching", state: "Sarawak", postcode: "", accessNotes: "", mapUrl: "", isPrimary: false };
 
 /**
  * Add an address when `initial` is absent, edit one when it is there.
@@ -122,7 +122,7 @@ export function AddressForm({ open, onClose, onDone, customerId, initial }: {
     setF(initial
       ? { label: initial.label ?? "Site", line1: initial.line1 ?? "", line2: initial.line2 ?? "",
           city: initial.city ?? "", state: initial.state ?? "", postcode: initial.postcode ?? "",
-          accessNotes: initial.accessNotes ?? "", isPrimary: !!initial.isPrimary }
+          accessNotes: initial.accessNotes ?? "", mapUrl: initial.mapUrl ?? "", isPrimary: !!initial.isPrimary }
       : BLANK_ADDRESS);
   }, [open, initial]);
 
@@ -134,7 +134,7 @@ export function AddressForm({ open, onClose, onDone, customerId, initial }: {
       if (initial) {
         await callAction("customers.updateAddress", {
           addressId: initial.id, label: f.label.trim(), line1: f.line1.trim(), line2: f.line2,
-          city: f.city, state: f.state, postcode: f.postcode, accessNotes: f.accessNotes,
+          city: f.city, state: f.state, postcode: f.postcode, accessNotes: f.accessNotes, mapUrl: f.mapUrl,
           // Already-primary means "leave it alone"; sending false would not
           // unset it anyway, and the action treats undefined as no change.
           ...(f.isPrimary && !initial.isPrimary ? { isPrimary: true } : {}),
@@ -144,7 +144,7 @@ export function AddressForm({ open, onClose, onDone, customerId, initial }: {
         await callAction("customers.addAddress", {
           customerId, label: f.label.trim(), line1: f.line1.trim(),
           line2: f.line2 || undefined, city: f.city || undefined, state: f.state || undefined,
-          postcode: f.postcode || undefined, accessNotes: f.accessNotes || undefined,
+          postcode: f.postcode || undefined, accessNotes: f.accessNotes || undefined, mapUrl: f.mapUrl || undefined,
           isPrimary: !!f.isPrimary,
         });
         toast("Address added");
@@ -174,6 +174,10 @@ export function AddressForm({ open, onClose, onDone, customerId, initial }: {
         </div>
         <Field label="Access notes" hint="Gate code, where the key is, which dog bites.">
           <textarea className="input" rows={2} value={f.accessNotes} onChange={set("accessNotes")} />
+        </Field>
+        <Field label={`${t("addr.mapLink")} (${t("common.optional")})`} hint={t("addr.mapLinkHint")}>
+          <input className="input" inputMode="url" autoCapitalize="none" autoCorrect="off" placeholder="https://maps.app.goo.gl/…"
+            value={f.mapUrl} onChange={set("mapUrl")} />
         </Field>
         {initial?.isPrimary ? (
           <p className="text-[11px] text-ink-400">

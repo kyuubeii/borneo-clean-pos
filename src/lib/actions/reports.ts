@@ -5,6 +5,7 @@ import { defineAction } from "../registry";
 import { startOfDay, endOfDay, startOfMonth, endOfMonth, addDays, isoDate, businessClock, businessDayStart } from "../dates";
 import { invoiceTotals } from "./finance";
 import { jobLabour, labourFor } from "../labour";
+import { addressLine } from "../contact";
 
 /**
  * Expenses that count as a cost. One booked against a job that was then
@@ -315,7 +316,7 @@ defineAction({
       date: gte, staffName: staff?.name,
       jobs: jobs.map((j) => ({ id: j.id, ref: j.ref, time: j.scheduledAt, status: j.status,
         customer: j.customer.name, durationMin: j.durationMin,
-        address: j.address ? [j.address.line1, j.address.city].filter(Boolean).join(", ") : null,
+        address: addressLine(j.address) || null, mapUrl: j.address?.mapUrl ?? null,
         checklistDone: j.checklist.filter((c) => c.done).length, checklistTotal: j.checklist.length })),
       jobsToday: jobs.length, completedToday: jobs.filter((j) => j.status === "COMPLETED").length,
       upcomingJobs: upcoming,

@@ -7,6 +7,8 @@ import { CustomerForm, AddressForm } from "@/components/CustomerForm";
 import PageHeader from "@/components/PageHeader";
 import { useCan, ADMIN_UP } from "@/components/UserProvider";
 import { fmtDateTime, fmtDate } from "@/lib/dates";
+import { AddressLink, PhoneLink } from "@/components/ContactLinks";
+import { addressLine } from "@/lib/contact";
 
 export default function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -76,7 +78,7 @@ export default function CustomerDetail({ params }: { params: Promise<{ id: strin
         <div className="card card-pad">
           <p className="section-title mb-3">Contact</p>
           <dl className="space-y-2 text-sm">
-            <Row k={t("common.phone")} v={c.phone} />
+            <Row k={t("common.phone")} v={c.phone ? <PhoneLink phone={c.phone} align="right" /> : null} />
             <Row k={t("common.email")} v={c.email} />
             <Row k="Customer since" v={fmtDate(new Date(c.createdAt))} />
             <Row k="Lifetime paid" v={<Money cents={totalPaid} />} />
@@ -118,7 +120,10 @@ export default function CustomerDetail({ params }: { params: Promise<{ id: strin
                     </div>
                   )}
                 </div>
-                <p className="mt-0.5 text-sm text-ink-600">{[a.line1, a.line2, a.city, a.postcode, a.state].filter(Boolean).join(", ")}</p>
+                <p className="mt-0.5 text-sm">
+                  <AddressLink address={addressLine(a)} mapUrl={a.mapUrl}>{[a.line1, a.line2, a.city, a.postcode, a.state].filter(Boolean).join(", ")}</AddressLink>
+                  {a.mapUrl && <span className="badge ml-1.5 bg-brand-50 text-brand-600">📍 {t("addr.pin")}</span>}
+                </p>
                 {a.accessNotes && <p className="mt-1 text-[11px] text-ink-400">🔑 {a.accessNotes}</p>}
               </div>
             ))}

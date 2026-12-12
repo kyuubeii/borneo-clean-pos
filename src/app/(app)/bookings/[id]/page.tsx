@@ -5,6 +5,8 @@ import { useT } from "@/components/I18nProvider";
 import { useAction, Badge, Money, Empty, Modal, Field, callAction, toast } from "@/components/ui";
 import PageHeader from "@/components/PageHeader";
 import { fmtDateTime, toInput, minsToLabel } from "@/lib/dates";
+import { AddressLink } from "@/components/ContactLinks";
+import { addressLine } from "@/lib/contact";
 
 export default function BookingDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -42,7 +44,7 @@ export default function BookingDetail({ params }: { params: Promise<{ id: string
             <Row k={`${t("common.date")} & ${t("common.time").toLowerCase()}`} v={fmtDateTime(new Date(b.startAt))} />
             <Row k={t("common.duration")} v={minsToLabel(b.durationMin)} />
             <Row k={t("common.customer")} v={<Link href={`/customers/${b.customerId}`} className="text-brand-600 hover:underline">{b.customer.name}</Link>} />
-            <Row k={t("common.address")} v={b.address ? [b.address.line1, b.address.city].filter(Boolean).join(", ") : "—"} />
+            <Row k={t("common.address")} v={b.address ? <AddressLink address={addressLine(b.address)} mapUrl={b.address.mapUrl} /> : "—"} />
           </dl>
           {b.notes && <div className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
             <p className="mb-0.5 font-semibold">{t("job.instructions")}</p>{b.notes}</div>}
