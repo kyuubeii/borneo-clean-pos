@@ -12,7 +12,7 @@ enum Route: Hashable {
     case users, audit, settings, notificationPrefs, calendar, jobs
 }
 
-enum Tab: Hashable { case home, calendar, jobs, money, expenses, more }
+enum Tab: Hashable { case home, calendar, jobs, money, expenses, more, paste }
 
 @MainActor @Observable
 final class Router {

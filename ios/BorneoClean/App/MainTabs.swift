@@ -11,28 +11,23 @@ struct MainTabs: View {
 
     var body: some View {
         TabView(selection: $router.tab) {
-            stack(.home) { user.isStaff ? AnyView(StaffDashboardView()) : AnyView(DashboardView()) }
-                .tabItem { Label(user.isStaff ? t("common.today") : t("nav.dashboard"), systemImage: "square.grid.2x2") }
-                .tag(Tab.home)
-            stack(.calendar) { CalendarView() }
-                .tabItem { Label(t("nav.calendar"), systemImage: "calendar") }
-                .tag(Tab.calendar)
-            stack(.jobs) { JobsView() }
-                .tabItem { Label(t("nav.jobs"), systemImage: "briefcase") }
-                .tag(Tab.jobs)
             if user.isStaff {
-                stack(.expenses) { ExpensesView() }
-                    .tabItem { Label(t("nav.expenses"), systemImage: "dollarsign.circle") }
-                    .tag(Tab.expenses)
+                // A cleaner's own day: unchanged from 1.x.
+                SwiftUI.Tab(t("common.today"), systemImage: "square.grid.2x2", value: Tab.home) { stack(.home) { StaffDashboardView() } }
+                SwiftUI.Tab(t("nav.calendar"), systemImage: "calendar", value: Tab.calendar) { stack(.calendar) { CalendarView() } }
+                SwiftUI.Tab(t("nav.jobs"), systemImage: "briefcase", value: Tab.jobs) { stack(.jobs) { JobsView() } }
+                SwiftUI.Tab(t("nav.expenses"), systemImage: "dollarsign.circle", value: Tab.expenses) { stack(.expenses) { ExpensesView() } }
+                SwiftUI.Tab(t("x.more"), systemImage: "ellipsis.circle", value: Tab.more) { stack(.more) { MoreView() } }
             } else {
-                stack(.money) { MoneyHub() }
-                    .tabItem { Label(t("nav.group.money"), systemImage: "banknote") }
-                    .tag(Tab.money)
+                SwiftUI.Tab(t("v2.home"), systemImage: "house", value: Tab.home) { stack(.home) { HomeView() } }
+                // The calendar is how jobs are looked at; the plain list is one tap in.
+                SwiftUI.Tab(t("nav.jobs"), systemImage: "briefcase", value: Tab.jobs) { stack(.jobs) { CalendarView(showsListLink: true) } }
+                SwiftUI.Tab(t("nav.group.money"), systemImage: "banknote", value: Tab.money) { stack(.money) { MoneyHub() } }
+                SwiftUI.Tab(t("x.more"), systemImage: "ellipsis.circle", value: Tab.more) { stack(.more) { MoreView() } }
+                SwiftUI.Tab(t("v2.paste"), systemImage: "doc.on.clipboard", value: Tab.paste, role: pasteRole) { stack(.paste) { PasteNotesView() } }
             }
-            stack(.more) { MoreView() }
-                .tabItem { Label(t("x.more"), systemImage: "ellipsis.circle") }
-                .tag(Tab.more)
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
         .sheet(isPresented: $router.showBell) { BellView() }
         .fullScreenCover(isPresented: $router.showAssistant) { AssistantView() }
         .task {
@@ -42,6 +37,12 @@ struct MainTabs: View {
                 await app.loadNotifications()
             }
         }
+    }
+
+    /// The role that sets Paste apart from the bar as its own round button:
+    /// `prominent` where iOS has it (27 and later), the search slot before that.
+    private var pasteRole: TabRole {
+        if #available(iOS 27.0, *) { .prominent } else { .search }
     }
 
     private func stack<V: View>(_ tab: Tab, @ViewBuilder root: () -> V) -> some View {

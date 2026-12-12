@@ -61,7 +61,7 @@ struct LoginView: View {
                 }
                 .padding(.horizontal, 24)
             }
-            .background(Color(.systemGroupedBackground))
+            .backdrop()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showServer = true } label: { Image(systemName: "gearshape") }
