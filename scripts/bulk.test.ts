@@ -22,7 +22,9 @@ async function main() {
   const { readNotes } = await import("../src/lib/bulk");
   const { businessClock } = await import("../src/lib/dates");
 
-  const owner: any = { user: { id: "o", role: "OWNER", name: "Owner" }, source: "ui" };
+  // A real account, so its actions reach the activity log (the log row points at the user).
+  const ownerRow = await client.user.create({ data: { email: "bulk-owner@test.local", name: "Owner", password: "", role: "OWNER" } });
+  const owner: any = { user: { id: ownerRow.id, role: "OWNER", name: "Owner" }, source: "ui" };
   const cleaner: any = { user: { id: "c", role: "STAFF", name: "Cleaner" }, source: "ui" };
   const act = async (name: string, input: any, ctx: any = owner) => {
     const r: any = await runAction(name, input, ctx, { confirmed: true });
@@ -161,6 +163,25 @@ async function main() {
     assert.match(r.items[0].problem!, /settlement/);
     const bad: any = await runAction("bulk.apply", { items: [{ kind: "other", line: "gave jong 3000" }] }, owner, { confirmed: true });
     assert.equal(bad.ok, false);
+  });
+
+  await check("lists say who entered a payment and an expense", async () => {
+    const pays = await act("payments.list", { customerId: lim.id });
+    assert.equal(pays.find((p: any) => p.amountCents === 18000)?.enteredBy, "Owner");
+    const exps = await act("expenses.list", {});
+    assert.equal(exps.find((e: any) => e.note?.includes("petrol 50"))?.enteredBy, "Owner");
+    const direct = await client.expense.create({ data: { ref: "BK-EXP-DIRECT", amountCents: 999, note: "written without an action" } });
+    assert.equal((await act("expenses.list", {})).find((e: any) => e.id === direct.id)?.enteredBy, null);
+  });
+
+  await check("remarks come back in Chinese when asked", async () => {
+    const r = await readNotes("notes", { now, lang: "zh", complete: async (messages: any[]) => {
+      seen = messages.map((m) => m.content).join("\n");
+      return JSON.stringify({ items: [{ kind: "spent", line: "soap 12", amount: 12, date: null }, { kind: "collected", line: "x 5", job: "j999", amount: 5 }] });
+    } });
+    assert.match(seen, /Simplified Chinese/);
+    assert.equal(r.items[0].warnings[0], "记录里没有日期，使用今天的日期。");
+    assert.equal(r.items[1].problem, "找不到对应的工作。");
   });
 
   await check("a cleaner cannot read or save notes, and a broken reply is an error, not entries", async () => {

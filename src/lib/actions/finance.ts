@@ -7,6 +7,7 @@ import { nextRef } from "../ref";
 import { totals, syncInvoiceStatus as syncStatus } from "../money";
 import { startOfDay, endOfDay, addDays, businessClock } from "../dates";
 import { notify } from "../notify";
+import { enteredBy } from "../entered";
 
 /** Invoice balance after payments and refunds. */
 export function invoiceTotals(inv: { items: { qty: number; priceCents: number }[]; discountCents: number; taxRateBp: number; payments?: { amountCents: number; isRefund: boolean }[] }) {
@@ -397,7 +398,9 @@ defineAction({
         ...(from || to ? { paidAt: { ...(from ? { gte: startOfDay(new Date(from)) } : {}), ...(to ? { lte: endOfDay(new Date(to)) } : {}) } } : {}) },
       orderBy: { paidAt: "desc" }, take: limit, include: { customer: true, invoice: true, receivedBy: { select: { name: true } } },
     });
+    const who = await enteredBy("payment", rows);
     return rows.map((p) => ({ id: p.id, ref: p.ref, customer: p.customer.name, invoiceRef: p.invoice?.ref, collectedBy: p.receivedBy?.name ?? null,
+      enteredBy: who.get(p.id) ?? null,
       amountCents: p.isRefund ? -p.amountCents : p.amountCents, method: p.method, paidAt: p.paidAt, isRefund: p.isRefund }));
   },
 });

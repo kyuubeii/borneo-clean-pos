@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { enteredBy } from "../entered";
 import { categoryIdFor } from "../categories";
 import { db } from "../db";
 import { optionalId, optionalText } from "../schema";
@@ -24,7 +25,9 @@ defineAction({
       orderBy: { spentAt: "desc" }, take: limit, include: { category: true, job: true, staff: true },
     });
     // The ids come back as well as the names so an edit form can be filled in from the list.
+    const who = await enteredBy("expense", rows);
     return rows.map((e) => ({ id: e.id, ref: e.ref, amountCents: e.amountCents, spentAt: e.spentAt,
+      enteredBy: who.get(e.id) ?? null,
       category: e.category?.name ?? "Uncategorised", categoryId: e.categoryId, vendor: e.vendor, note: e.note,
       jobId: e.jobId, jobRef: e.job?.ref ?? null, jobCancelled: e.job?.status === "CANCELLED", staffId: e.staffId, staff: e.staff?.name ?? null,
       reimbursable: e.reimbursable, reimbursed: e.reimbursed, receiptUrl: e.receiptUrl }));

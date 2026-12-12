@@ -9,8 +9,9 @@ defineAction({
   name: "bulk.read",
   description: "Read rough notes (pasted WhatsApp messages or typed lines such as '7/11 jasbir 100 cash, petrol 50') into proposed entries: money collected for jobs, money spent, labour paid for a job and jobs done. Nothing is saved; the person reviews the list and bulk.apply saves what they confirm.",
   category: "Bulk entry", roles: ["OWNER", "ADMIN"], readOnly: true,
-  input: z.object({ text: z.string().min(1).max(12000).describe("The notes, as pasted") }),
-  handler: async ({ text }) => readNotes(text),
+  input: z.object({ text: z.string().min(1).max(12000).describe("The notes, as pasted"),
+    lang: z.enum(["en", "zh"]).default("en").describe("Language for remarks and questions about the entries") }),
+  handler: async ({ text, lang }) => readNotes(text, { lang }),
 });
 
 const item = z.object({

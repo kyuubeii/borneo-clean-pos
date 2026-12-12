@@ -20,6 +20,24 @@ const rm = (cents: number) => `RM ${(cents / 100).toFixed(2).replace(/\.00$/, ""
 const day = (d: Date) => businessClock(d).date;
 const daysApart = (a: string, b: string) => Math.abs(new Date(`${a}T00:00:00Z`).getTime() - new Date(`${b}T00:00:00Z`).getTime()) / 86400000;
 
+const WORDS = {
+  en: {
+    noAmountFull: "No amount in the note, so the full {0} owed is used.", noDateJob: "No date in the note, so the job's date is used.",
+    noDateToday: "No date in the note, so today's date is used.", paidFull: "{0}'s job on {1} is already paid in full.",
+    noAmount: "No amount in the note.", noJob: "No matching job was found.", whichJob: "Which job is this for?", whichJobDone: "Which job is this?",
+    moreThanOwed: "That is more than the {0} still owed on this job.", partLeft: "{0} is owed on this job, so {1} will stay unpaid.",
+    noStaff: "The cleaner in this note is not on the staff list.", alreadyDone: "This job is already marked done.", notEntered: "Not something this screen enters.",
+  },
+  zh: {
+    noAmountFull: "记录里没有金额，按尚欠的全额 {0} 计。", noDateJob: "记录里没有日期，使用工作当天的日期。",
+    noDateToday: "记录里没有日期，使用今天的日期。", paidFull: "{0} 在 {1} 的工作已全额付清。",
+    noAmount: "记录里没有金额。", noJob: "找不到对应的工作。", whichJob: "这是哪一个工作的？", whichJobDone: "这是哪一个工作？",
+    moreThanOwed: "这比这个工作尚欠的 {0} 还多。", partLeft: "这个工作尚欠 {0}，所以还有 {1} 未付。",
+    noStaff: "记录里的清洁员不在员工名单里。", alreadyDone: "这个工作已标记为完成。", notEntered: "这不是这里可以录入的内容。",
+  },
+} as const;
+export type Lang = keyof typeof WORDS;
+
 export const KINDS = ["collected", "spent", "jobDone", "labour"] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -96,7 +114,7 @@ async function gather(now: Date) {
   return { jobRows, staffRows, categories: categories.map((c: any) => c.name as string), expenses, payments };
 }
 
-function prompt(text: string, today: string, weekday: string, ctx: Awaited<ReturnType<typeof gather>>): ORMessage[] {
+function prompt(text: string, today: string, weekday: string, ctx: Awaited<ReturnType<typeof gather>>, lang: Lang): ORMessage[] {
   const jobs = ctx.jobRows.map((j) =>
     `${j.code} | ${j.date} | ${j.customer} | price ${rm(j.priceCents)} | still owed ${rm(j.owingCents)} | ${j.status === "COMPLETED" ? "done" : "not marked done"}${j.cleaners.length ? ` | cleaners: ${j.cleaners.join(", ")}` : ""}`).join("\n");
   const system = `You turn a cleaning business owner's rough notes into bookkeeping entries for them to review. The business is in Kuching, Malaysia. Money is in ringgit (RM). Reply with ONE JSON object and nothing else, shaped like:
@@ -116,7 +134,8 @@ Rules:
 - A note that says a customer paid but gives no figure ("Shirley paid 9/12") is still "collected": match the job and set "amount" to null. Never make it "other" for want of an amount.
 - Matching a payment to a job: go by customer name, the date and the amount. The name in the note may be the person who paid, not the customer's name on the job; then go by amount and a date on or shortly after the job's date. Prefer jobs with money still owed. If exactly one job fits, set "job". If more than one could fit, set "job" to null, put up to four in "candidates" and ask a short "question". If none fits, set "job" to null, leave "candidates" empty and say so in "question".
 - One payment that covers two jobs is two "collected" items, one for each job, each with that job's amount.
-- Do not turn a line into both "collected" and "jobDone".`;
+- Do not turn a line into both "collected" and "jobDone".
+- Write "question" and "reason" in ${lang === "zh" ? "Simplified Chinese" : "English"}. Copy "line" exactly as it is in the notes.`;
   const user = `Today is ${weekday} ${today}.
 
 Jobs (code | date | customer | price | still owed | state | cleaners):
@@ -145,11 +164,13 @@ function parseReply(raw: string) {
 const METHODS = ["CASH", "BANK", "CARD", "EWALLET", "CHEQUE"] as const;
 
 /** Reads notes into proposed entries. Nothing is written. */
-export async function readNotes(text: string, opts: { now?: Date; complete?: Complete } = {}): Promise<{ items: Proposed[]; lines: number }> {
+export async function readNotes(text: string, opts: { now?: Date; complete?: Complete; lang?: Lang } = {}): Promise<{ items: Proposed[]; lines: number }> {
   const notes = text.trim();
   if (!notes) throw new ActionError("There are no notes to read.");
   const now = opts.now ?? new Date();
   const clock = businessClock(now);
+  const lang: Lang = opts.lang ?? "en";
+  const say = (key: keyof (typeof WORDS)["en"], ...args: string[]) => args.reduce((m, a, n) => m.replace(`{${n}}`, a), WORDS[lang][key] as string);
   const ctx = await gather(now);
 
   let complete = opts.complete;
@@ -158,7 +179,7 @@ export async function readNotes(text: string, opts: { now?: Date; complete?: Com
     if (!ai.configured) throw new ActionError("The assistant is not set up yet, so notes cannot be read. Add the AI key in Settings.");
     complete = async (messages) => (await chatCompletion({ messages, model: ai.model, apiKey: ai.key, temperature: 0 })).content ?? "";
   }
-  const raw = parseReply(await complete(prompt(notes, clock.date, clock.weekday, ctx)));
+  const raw = parseReply(await complete(prompt(notes, clock.date, clock.weekday, ctx, lang)));
 
   const jobOf = (code?: string | null) => ctx.jobRows.find((j) => j.code === code?.trim().toLowerCase()) ?? null;
   const staffOf = (code?: string | null) => ctx.staffRows.find((s) => s.code === code?.trim().toLowerCase()) ?? null;
@@ -179,45 +200,45 @@ export async function readNotes(text: string, opts: { now?: Date; complete?: Com
       category: m.category?.trim() || null, vendor: m.vendor?.trim() || null,
       warnings: [], duplicate: false, problem: null,
     };
-    if (m.kind === "other") { p.question = null; p.problem = m.reason?.trim() || "Not something this screen enters."; return p; }
+    if (m.kind === "other") { p.question = null; p.problem = m.reason?.trim() || say("notEntered"); return p; }
 
     if (p.kind === "collected") {
       // "Shirley paid 9/12" with no figure means she paid what she owed.
       if (!p.amountCents && job && job.owingCents > 0) {
         p.amountCents = job.owingCents;
-        p.warnings.push(`No amount in the note, so the full ${rm(job.owingCents)} owed is used.`);
+        p.warnings.push(say("noAmountFull", rm(job.owingCents)));
       }
       const amt = p.amountCents;
-      if (!amt) p.problem = job ? `${job.customer}'s job on ${job.date} is already paid in full.` : "No amount in the note.";
-      else if (!job) { if (!p.options.length) p.problem = p.question ?? "No matching job was found."; else p.question ??= "Which job is this for?"; }
+      if (!amt) p.problem = job ? say("paidFull", job.customer, job.date) : say("noAmount");
+      else if (!job) { if (!p.options.length) p.problem = p.question ?? say("noJob"); else p.question ??= say("whichJob"); }
       else {
         // A payment cannot be dated ahead of today, even for a job still to come.
         if (!p.date) {
           const past = job.date <= clock.date;
           p.date = past ? job.date : clock.date;
-          p.warnings.push(past ? "No date in the note, so the job's date is used." : "No date in the note, so today's date is used.");
+          p.warnings.push(say(past ? "noDateJob" : "noDateToday"));
         }
-        if (job.owingCents === 0) { p.duplicate = true; p.problem = `${job.customer}'s job on ${job.date} is already paid in full.`; }
-        else if (amt > job.owingCents) p.problem = `That is more than the ${rm(job.owingCents)} still owed on this job.`;
-        else if (amt !== job.owingCents) p.warnings.push(`${rm(job.owingCents)} is owed on this job, so ${rm(job.owingCents - amt)} will stay unpaid.`);
+        if (job.owingCents === 0) { p.duplicate = true; p.problem = say("paidFull", job.customer, job.date); }
+        else if (amt > job.owingCents) p.problem = say("moreThanOwed", rm(job.owingCents));
+        else if (amt !== job.owingCents) p.warnings.push(say("partLeft", rm(job.owingCents), rm(job.owingCents - amt)));
         const near = ctx.payments.some((x: any) => x.amountCents === amt && (x.invoiceId === job.invoiceId || x.customerId === job.customerId) && daysApart(day(x.paidAt), p.date!) <= 2);
         if (near) p.duplicate = true;
       }
     } else if (p.kind === "spent") {
-      if (!amountCents) p.problem = "No amount in the note.";
-      if (!p.date) { p.date = clock.date; p.warnings.push("No date in the note, so today's date is used."); }
+      if (!amountCents) p.problem = say("noAmount");
+      if (!p.date) { p.date = clock.date; p.warnings.push(say("noDateToday")); }
       p.category ??= "General";
       p.duplicate = !!amountCents && ctx.expenses.some((e: any) => e.amountCents === amountCents && daysApart(day(e.spentAt), p.date!) <= 1
         && (!p.category || !e.category || e.category.name.toLowerCase() === p.category.toLowerCase() || (!!p.vendor && !!e.vendor && e.vendor.toLowerCase() === p.vendor.toLowerCase())));
     } else if (p.kind === "labour") {
-      if (!amountCents) p.problem = "No amount in the note.";
-      else if (!staff) p.problem = "The cleaner in this note is not on the staff list.";
-      else if (!job && !p.options.length) p.problem = p.question ?? "No matching job was found.";
-      else if (!job) p.question ??= "Which job is this for?";
+      if (!amountCents) p.problem = say("noAmount");
+      else if (!staff) p.problem = say("noStaff");
+      else if (!job && !p.options.length) p.problem = p.question ?? say("noJob");
+      else if (!job) p.question ??= say("whichJob");
     } else if (p.kind === "jobDone") {
-      if (!job && !p.options.length) p.problem = p.question ?? "No matching job was found.";
-      else if (!job) p.question ??= "Which job is this?";
-      else if (ctx.jobRows.find((j) => j.id === job.id)?.status === "COMPLETED") { p.duplicate = true; p.problem = "This job is already marked done."; }
+      if (!job && !p.options.length) p.problem = p.question ?? say("noJob");
+      else if (!job) p.question ??= say("whichJobDone");
+      else if (ctx.jobRows.find((j) => j.id === job.id)?.status === "COMPLETED") { p.duplicate = true; p.problem = say("alreadyDone"); }
     }
     if (p.jobId || p.problem) { if (p.jobId) p.question = null; p.options = p.jobId ? [] : p.options; }
     return p;
