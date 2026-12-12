@@ -11,6 +11,9 @@ import { runAction } from "@/lib/actions";
  */
 export const preferredRegion = "sin1";
 
+/** Reading pasted notes (bulk.read) waits on the AI model, which can take most of a minute. */
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest, { params }: { params: Promise<{ name: string }> }) {
   const user = await getUser();
   if (!user) return NextResponse.json({ ok: false, error: "Not signed in", code: "UNAUTHENTICATED" }, { status: 401 });
