@@ -54,6 +54,12 @@ struct MainTabs: View {
 
 @MainActor @ViewBuilder
 func destination(_ r: Route) -> some View {
+    // Every screen reached from a list sits on the 2.0 backdrop, lists included.
+    routed(r).officeBackdrop()
+}
+
+@MainActor @ViewBuilder
+private func routed(_ r: Route) -> some View {
     switch r {
     case .job(let id): JobDetailView(id: id)
     case .booking(let id): BookingDetailView(id: id)
@@ -76,80 +82,6 @@ func destination(_ r: Route) -> some View {
     case .notificationPrefs: NotificationPrefsView()
     case .calendar: CalendarView()
     case .jobs: JobsView()
-    }
-}
-
-/// The sidebar's Money group.
-struct MoneyHub: View {
-    var body: some View {
-        List {
-            Section {
-                NavigationLink(value: Route.invoices) { Label(t("nav.invoices"), systemImage: "doc.text") }
-                NavigationLink(value: Route.payments) { Label(t("nav.payments"), systemImage: "creditcard") }
-                NavigationLink(value: Route.expenses) { Label(t("nav.expenses"), systemImage: "dollarsign.circle") }
-                NavigationLink(value: Route.payroll) { Label(t("nav.payroll"), systemImage: "person.2.badge.gearshape") }
-            }
-            Section {
-                NavigationLink(value: Route.quotes) { Label(t("nav.quotes"), systemImage: "doc.plaintext") }
-                NavigationLink(value: Route.reports) { Label(t("nav.reports"), systemImage: "chart.xyaxis.line") }
-            }
-        }
-        .navigationTitle(t("nav.group.money"))
-        .toolbar { ShellToolbar() }
-    }
-}
-
-struct MoreView: View {
-    @State private var app = AppState.shared
-    @State private var confirmSignOut = false
-
-    var body: some View {
-        let u = app.user
-        List {
-            if let u {
-                Section {
-                    HStack(spacing: 12) {
-                        Avatar(name: u.name, colour: "#1f66f0", size: 42)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(u.name).font(.headline)
-                            Text("\(u.email) · \(u.role.rawValue)").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
-            if u?.adminUp == true {
-                Section(t("nav.group.operations")) {
-                    NavigationLink(value: Route.bookings) { Label(t("nav.bookings"), systemImage: "calendar.badge.checkmark") }
-                    NavigationLink(value: Route.customers) { Label(t("nav.customers"), systemImage: "person.2") }
-                    NavigationLink(value: Route.staffList) { Label(t("nav.staff"), systemImage: "person.crop.circle") }
-                    NavigationLink(value: Route.services) { Label(t("nav.services"), systemImage: "list.bullet") }
-                }
-                Section(t("nav.group.admin")) {
-                    if u?.isOwner == true {
-                        NavigationLink(value: Route.users) { Label(t("nav.users"), systemImage: "person.badge.key") }
-                    }
-                    NavigationLink(value: Route.audit) { Label(t("nav.audit"), systemImage: "clock.arrow.circlepath") }
-                    NavigationLink(value: Route.settings) { Label(t("nav.settings"), systemImage: "gearshape") }
-                }
-            }
-            Section {
-                NavigationLink(value: Route.notificationPrefs) { Label(t("x.pushNotifications"), systemImage: "bell.badge") }
-                HStack {
-                    Label(t("x.language"), systemImage: "globe")
-                    Spacer()
-                    LanguagePicker().frame(maxWidth: 150)
-                }
-            }
-            Section {
-                Button(role: .destructive) { confirmSignOut = true } label: { Label(t("auth.signOut"), systemImage: "rectangle.portrait.and.arrow.right") }
-            }
-        }
-        .navigationTitle(t("x.more"))
-        .toolbar { ShellToolbar() }
-        .confirmationDialog(t("auth.signOut"), isPresented: $confirmSignOut) {
-            Button(t("auth.signOut"), role: .destructive) { Task { await app.signOut() } }
-        }
     }
 }
 
