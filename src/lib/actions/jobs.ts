@@ -10,6 +10,7 @@ import { startOfDay, endOfDay, fmtStamp } from "../dates";
 import { notify } from "../notify";
 import { isUploadedFileUrl } from "../storage";
 import { assertOwnJob, STAFF_STATUSES } from "../access";
+import { addressLine } from "../contact";
 
 const JOB_INCLUDE = {
   customer: true, address: true,
@@ -43,7 +44,7 @@ defineAction({
     return rows.map((j, n) => ({
       position: n + 1, id: j.id, ref: j.ref, status: j.status, scheduledAt: j.scheduledAt,
       durationMin: j.durationMin, customer: j.customer.name, customerId: j.customerId,
-      address: j.address ? `${j.address.line1}${j.address.city ? ", " + j.address.city : ""}` : null,
+      address: addressLine(j.address) || null, mapUrl: j.address?.mapUrl ?? null, customerPhone: j.customer.phone ?? null,
       staffIds: j.assignments.map((a) => a.staffId), cleaners: j.assignments.map((a) => a.staff.name), revenueCents: j.revenueCents,
     }));
   },
