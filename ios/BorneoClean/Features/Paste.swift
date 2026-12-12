@@ -14,6 +14,7 @@ struct PasteNotesView: View {
     @State private var error: String?
     @State private var saving = false
     @State private var reading: Task<Void, Never>?
+    @State private var editing: BulkEntry?
     @FocusState private var typing: Bool
 
     private var ready: [BulkEntry] { entries.filter { $0.ready } }
@@ -60,6 +61,11 @@ struct PasteNotesView: View {
             ShellToolbar()
         }
         .safeAreaInset(edge: .bottom) { if phase == .review { saveBar } }
+        .sheet(item: $editing) { e in
+            BulkEditSheet(entry: e) { changed in
+                if let n = entries.firstIndex(where: { $0.id == changed.id }) { withAnimation(.smooth) { entries[n] = changed } }
+            }
+        }
     }
 
     // MARK: Write
@@ -117,7 +123,7 @@ struct PasteNotesView: View {
         withAnimation(.smooth) { phase = .reading }
         reading = Task {
             do {
-                let r = try await API.shared.call("bulk.read", ["text": .string(notes)])
+                let r = try await API.shared.call("bulk.read", ["text": .string(notes), "lang": .string(AppState.shared.locale == .zh ? "zh" : "en")])
                 guard !Task.isCancelled else { return }
                 entries = r["items"].array.map(BulkEntry.init)
                 lines = r["lines"].i
@@ -213,41 +219,55 @@ struct PasteNotesView: View {
     }
 
     private func entryRow(_ e: BulkEntry) -> some View {
-        Button {
-            guard let n = entries.firstIndex(where: { $0.id == e.id }) else { return }
-            withAnimation(.snappy) { entries[n].on.toggle() }
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: e.on ? "checkmark.circle.fill" : "circle")
-                    .font(.title3).foregroundStyle(e.on ? AnyShapeStyle(Brand.b600) : AnyShapeStyle(.tertiary))
-                    .contentTransition(.symbolEffect(.replace))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(e.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
-                    Text(e.subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
-                    if e.duplicate {
-                        Text(t("v2.dupTag")).font(.caption.weight(.bold)).foregroundStyle(Color(hex: 0x7A4300))
-                            .padding(.horizontal, 9).padding(.vertical, 3).background(Color(hex: 0xFFE9C7), in: .capsule)
+        HStack(alignment: .top, spacing: 4) {
+            Button {
+                guard let n = entries.firstIndex(where: { $0.id == e.id }) else { return }
+                withAnimation(.snappy) { entries[n].on.toggle() }
+            } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: e.on ? "checkmark.circle.fill" : "circle")
+                        .font(.title3).foregroundStyle(e.on ? AnyShapeStyle(Brand.b600) : AnyShapeStyle(.tertiary))
+                        .contentTransition(.symbolEffect(.replace))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(e.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
+                        Text(e.subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                        if e.duplicate {
+                            Text(t("v2.dupTag")).font(.caption.weight(.bold)).foregroundStyle(Color(hex: 0x7A4300))
+                                .padding(.horizontal, 9).padding(.vertical, 3).background(Color(hex: 0xFFE9C7), in: .capsule)
+                        }
+                        if e.edited {
+                            Text(t("v2.edited")).font(.caption.weight(.semibold)).foregroundStyle(Color.adaptive(light: Brand.b700, dark: Brand.b500))
+                        } else {
+                            ForEach(e.warnings, id: \.self) { w in
+                                Text(w).font(.caption).foregroundStyle(Brand.warn).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        if let f = e.failed {
+                            Text(humanError(f)).font(.caption.weight(.semibold)).foregroundStyle(Color.adaptive(light: Color(hex: 0x9F1239), dark: Color(hex: 0xFF8A80)))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    ForEach(e.warnings, id: \.self) { w in
-                        Text(w).font(.caption).foregroundStyle(Brand.warn).fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let f = e.failed {
-                        Text(humanError(f)).font(.caption.weight(.semibold)).foregroundStyle(Color(hex: 0x9F1239))
-                            .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    if let a = e.amountCents {
+                        Text(HomeMoney.rm(a)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.primary)
                     }
                 }
-                Spacer(minLength: 4)
-                if let a = e.amountCents {
-                    Text(HomeMoney.rm(a)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.primary)
-                }
+                .opacity(e.on ? 1 : 0.5)
+                .contentShape(Rectangle())
             }
-            .opacity(e.on ? 1 : 0.5)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
+            .buttonStyle(.row)
+            .accessibilityAddTraits(e.on ? .isSelected : [])
+            if e.kind != "jobDone" {
+                Button { editing = e } label: {
+                    Image(systemName: "pencil").font(.footnote.weight(.semibold)).foregroundStyle(Brand.b600)
+                        .frame(width: 32, height: 32).background(Brand.b600.opacity(0.1), in: .circle)
+                }
+                .buttonStyle(.row)
+                .accessibilityLabel(t("v2.editEntry"))
+            }
         }
-        .buttonStyle(.row)
+        .padding(.vertical, 10)
         .disabled(saving)
-        .accessibilityAddTraits(e.on ? .isSelected : [])
     }
 
     private func question(_ e: BulkEntry) -> some View {
@@ -340,6 +360,13 @@ struct PasteNotesView: View {
     var picked: JSON?
     var on: Bool
     var failed: String?
+    /// Changed by the person on the review screen; these win over what was read.
+    var amountEdit: Int?
+    var dateEdit: String?
+    var methodEdit: String?
+    /// The person took the date off; the job's date is used.
+    var dateRemoved = false
+    var edited: Bool { amountEdit != nil || dateEdit != nil || methodEdit != nil || dateRemoved }
 
     init(_ json: JSON) {
         self.json = json
@@ -351,7 +378,10 @@ struct PasteNotesView: View {
     nonisolated var id: String { json["key"].str }
     var kind: String { json["kind"].str }
     var line: String { json["line"].str }
-    var amountCents: Int? { json["amountCents"].int }
+    var amountCents: Int? { amountEdit ?? json["amountCents"].int }
+    /// The day the money moved, YYYY-MM-DD, when the note or the person gave one.
+    var date: String? { dateRemoved ? nil : dateEdit ?? json["date"].nonEmpty }
+    var method: String { methodEdit ?? json["method"].nonEmpty ?? "CASH" }
     var duplicate: Bool { json["duplicate"].bool == true }
     var warnings: [String] { json["warnings"].array.map(\.str) }
     var problem: String? { json["problem"].nonEmpty }
@@ -378,12 +408,12 @@ struct PasteNotesView: View {
         var parts: [String] = []
         switch kind {
         case "collected":
-            if let d = day(json["date"].nonEmpty) { parts.append(d) }
+            if let d = day(date) { parts.append(d) }
             else if let d = day(jobDate) { parts.append(t("v2.jobOn", d)) }
-            let how = t("v2.method.\(json["method"].str)")
+            let how = t("v2.method.\(method)")
             parts.append(json["staffName"].nonEmpty.map { t("v2.toStaff", how, $0) } ?? t("v2.cashToYou", how))
         case "spent":
-            if let d = day(json["date"].nonEmpty) { parts.append(d) }
+            if let d = day(date) { parts.append(d) }
             if json["vendor"].nonEmpty != nil, let c = json["category"].nonEmpty { parts.append(c) }
             if let s = json["staffName"].nonEmpty { parts.append(t("v2.paidBy", s)) }
         case "labour":
@@ -401,9 +431,9 @@ struct PasteNotesView: View {
         var o: JSON = ["kind": .string(kind), "line": .string(line)]
         o.set("jobId", jobId.map { .string($0) })
         o.set("amountCents", amountCents.map { JSON($0) })
-        o.set("date", json["date"].nonEmpty.map { .string($0) })
+        o.set("date", date.map { .string($0) })
         o.set("staffId", json["staffId"].nonEmpty.map { .string($0) })
-        if kind == "collected" { o.set("method", .string(json["method"].str)) }
+        if kind == "collected" { o.set("method", .string(method)) }
         if kind == "spent" {
             o.set("category", json["category"].nonEmpty.map { .string($0) })
             o.set("vendor", json["vendor"].nonEmpty.map { .string($0) })
@@ -461,5 +491,80 @@ private struct ReadingNotes: View {
             Button(t("common.cancel"), action: cancel).buttonStyle(.glass)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Correct an entry before it is saved: the amount, the day, and how a payment was made.
+struct BulkEditSheet: View {
+    let entry: BulkEntry
+    var onSave: (BulkEntry) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var amount = ""
+    @State private var day = Date()
+    @State private var hasDay = false
+    @State private var method = "CASH"
+
+    private var cents: Int { Fmt.toCents(amount) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text("“\(entry.line)”").font(.subheadline).foregroundStyle(.secondary)
+                }
+                Section(t("v2.amount")) {
+                    TextField("0", text: $amount).keyboardType(.decimalPad).font(.title3.weight(.semibold)).monospacedDigit()
+                }
+                if entry.kind != "labour" {
+                    Section {
+                        if entry.kind == "collected" { Toggle(t("v2.date"), isOn: $hasDay.animation()) }
+                        if hasDay || entry.kind == "spent" {
+                            DatePicker(t("v2.date"), selection: $day, in: ...Date(), displayedComponents: .date)
+                        }
+                    } footer: { if entry.kind == "collected" && !hasDay { Text(t("v2.jobDate")) } }
+                }
+                if entry.kind == "collected" {
+                    Section(t("v2.howPaid")) {
+                        Picker(t("v2.howPaid"), selection: $method) {
+                            ForEach(["CASH", "BANK", "EWALLET", "CARD", "CHEQUE"], id: \.self) { m in
+                                Text(t("v2.method.\(m)").prefix(1).uppercased() + t("v2.method.\(m)").dropFirst()).tag(m)
+                            }
+                        }
+                        .pickerStyle(.inline).labelsHidden()
+                    }
+                }
+            }
+            .navigationTitle(t("v2.editEntry"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(t("common.cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(t("x.done")) { save() }.fontWeight(.semibold).disabled(cents <= 0)
+                }
+            }
+            .onAppear {
+                amount = entry.amountCents.map { Fmt.plain($0) } ?? ""
+                if let d = entry.date.flatMap(Fmt.localDate) { day = d; hasDay = true }
+                method = entry.method
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        var e = entry
+        if cents != entry.json["amountCents"].int { e.amountEdit = cents } else { e.amountEdit = nil }
+        if entry.kind != "labour" {
+            let ymd = hasDay || entry.kind == "spent" ? Fmt.isoDate(day) : nil
+            e.dateEdit = ymd != entry.json["date"].nonEmpty ? ymd : nil
+            // Taking the date off a payment falls back to the job's date on the server.
+            if entry.kind == "collected" && !hasDay { e.dateEdit = nil; e.dateRemoved = entry.json["date"].nonEmpty != nil }
+            else { e.dateRemoved = false }
+        }
+        if entry.kind == "collected" { e.methodEdit = method != (entry.json["method"].nonEmpty ?? "CASH") ? method : nil }
+        e.failed = nil
+        e.on = true
+        onSave(e)
+        dismiss()
     }
 }

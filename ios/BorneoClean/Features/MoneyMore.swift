@@ -122,7 +122,18 @@ struct MoreView: View {
                         link(.customers, "nav.customers", "person.2.fill")
                         link(.staffList, "nav.staff", "person.crop.circle.fill")
                         link(.services, "nav.services", "list.bullet")
-                        link(.quotes, "nav.quotes", "doc.plaintext", last: true)
+                        link(.quotes, "nav.quotes", "doc.plaintext")
+                        Button { Router.shared.showAssistant = true } label: {
+                            HStack(spacing: 12) {
+                                badge("sparkles")
+                                Text(t("nav.assistant")).font(.body).foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            }
+                            .padding(.vertical, 9)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.row)
                     }
                     group(t("nav.group.admin")) {
                         if u?.isOwner == true {
@@ -148,7 +159,7 @@ struct MoreView: View {
                         .frame(maxWidth: .infinity).frame(height: 50)
                 }
                 .buttonStyle(.row)
-                .foregroundStyle(Color(hex: 0xC0271C))
+                .foregroundStyle(Color.adaptive(light: Color(hex: 0xC0271C), dark: Color(hex: 0xFF6B5E)))
                 .panel(radius: 24)
 
                 Text("Borneo Clean \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))")
@@ -194,4 +205,10 @@ struct MoreView: View {
         .buttonStyle(.row)
         if !last { Divider().padding(.leading, 46) }
     }
+}
+
+/// " · entered by Jong" for a row someone else recorded; nothing for your own.
+@MainActor func enteredByOther(_ row: JSON) -> String {
+    guard let who = row["enteredBy"].nonEmpty, who != AppState.shared.user?.name else { return "" }
+    return " · " + t("v2.enteredBy", who)
 }

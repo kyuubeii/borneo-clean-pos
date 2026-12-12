@@ -502,8 +502,10 @@ struct ShellToolbar: ToolbarContent {
                     .symbolRenderingMode(app.unread > 0 ? .multicolor : .monochrome)
             }
             .accessibilityLabel(app.unread > 0 ? t("x.notificationsUnread", "\(app.unread)") : t("x.notifications"))
-            Button { router.showAssistant = true } label: { Image(systemName: "sparkles") }
-                .accessibilityLabel(t("nav.assistant"))
+            if app.user?.isStaff == true {
+                Button { router.showAssistant = true } label: { Image(systemName: "sparkles") }
+                    .accessibilityLabel(t("nav.assistant"))
+            }
         }
     }
 }

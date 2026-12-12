@@ -96,6 +96,8 @@ struct JobDetailView: View {
     @State private var newChecklist = ""
     @State private var photoToDelete: JSON?
     @State private var viewing: JSON?
+    /// The office rarely uses the checklist and photos, so they start folded away.
+    @State private var showExtras = false
 
     enum Sheet: String, Identifiable { case assign, resched, notes, price, move, costing; var id: String { rawValue } }
 
@@ -106,11 +108,34 @@ struct JobDetailView: View {
             if j == nil && error == nil { LoadingRow() }
             if let j {
                 header(j, isStaff: isStaff)
-                checklist(j)
-                PhotosSection(job: j, canDelete: !isStaff, onDone: { await load() }, onView: { viewing = $0 }, onDelete: { photoToDelete = $0 })
-                notesSection(j)
-                cleaners(j, isStaff: isStaff)
-                if let c = costing { costingSection(c, isStaff: isStaff) }
+                if isStaff {
+                    checklist(j)
+                    PhotosSection(job: j, canDelete: false, onDone: { await load() }, onView: { viewing = $0 }, onDelete: { photoToDelete = $0 })
+                    notesSection(j)
+                    cleaners(j, isStaff: true)
+                    if let c = costing { costingSection(c, isStaff: true) }
+                } else {
+                    cleaners(j, isStaff: false)
+                    if let c = costing { costingSection(c, isStaff: false) }
+                    notesSection(j)
+                    Section {
+                        Button { withAnimation(.smooth) { showExtras.toggle() } } label: {
+                            HStack {
+                                Label(t("v2.checklistPhotos"), systemImage: "checklist").foregroundStyle(.primary)
+                                Spacer()
+                                Text("\(j["checklist"].array.filter { $0["done"].truthy }.count)/\(j["checklist"].array.count) · \(j["photos"].array.count)")
+                                    .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                    .rotationEffect(.degrees(showExtras ? 180 : 0))
+                            }
+                        }
+                        .buttonStyle(.row)
+                    }
+                    if showExtras {
+                        checklist(j)
+                        PhotosSection(job: j, canDelete: true, onDone: { await load() }, onView: { viewing = $0 }, onDelete: { photoToDelete = $0 })
+                    }
+                }
             }
         }
         .navigationTitle(j?["ref"].str ?? "")

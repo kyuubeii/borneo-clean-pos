@@ -181,7 +181,7 @@ struct HomeView: View {
                     Button("\(overdue) \(t("dash.overdueInvoices")) · \(Fmt.moneyUI(a?["overdueAmountCents"].i ?? 0))") { Router.shared.push(.invoices) }
                 }
             }
-            .font(.footnote.weight(.semibold)).buttonStyle(.glass).tint(Color(hex: 0xB45309))
+            .font(.footnote.weight(.semibold)).buttonStyle(.glass).tint(Color.adaptive(light: Color(hex: 0xB45309), dark: Color(hex: 0xFDBA74)))
         }
     }
 

@@ -144,6 +144,7 @@ struct ExpenseRowView: View {
                 }
                 Text(e["vendor"].nonEmpty ?? "—").font(.subheadline)
                 if let n = e["note"].nonEmpty { Text(n).font(.caption).foregroundStyle(.secondary) }
+                if let who = e["enteredBy"].nonEmpty, who != AppState.shared.user?.name { Text(t("v2.enteredBy", who)).font(.caption2).foregroundStyle(.secondary) }
                 HStack(spacing: 6) {
                     Text(e["spentAt"].date.map(Fmt.date) ?? "").font(.caption).foregroundStyle(.secondary)
                     if let r = e["receiptUrl"].nonEmpty, let url = URL(string: r) { Link("receipt", destination: url).font(.caption) }

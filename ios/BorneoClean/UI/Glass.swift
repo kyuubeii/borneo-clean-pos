@@ -58,6 +58,13 @@ struct Backdrop: View {
     }
 }
 
+extension Color {
+    /// One colour in light mode and another in dark.
+    static func adaptive(light: Color, dark: Color) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(dark) : UIColor(light) })
+    }
+}
+
 extension View {
     /// Puts the drifting colour field behind a screen and lets lists show it.
     func backdrop(lively: Bool = false) -> some View {
@@ -69,7 +76,7 @@ extension View {
         background {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(Color(.secondarySystemGroupedBackground).opacity(0.86))
-                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.adaptive(light: .white.opacity(0.55), dark: .white.opacity(0.10)), lineWidth: 1))
                 .shadow(color: Color(hex: 0x18346E).opacity(0.09), radius: 11, y: 6)
         }
     }
@@ -89,7 +96,7 @@ struct ProgressRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Brand.b100, lineWidth: 9)
+            Circle().stroke(Brand.b600.opacity(0.16), lineWidth: 9)
             Circle().trim(from: 0, to: shown)
                 .stroke(Brand.b600, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                 .rotationEffect(.degrees(-90))

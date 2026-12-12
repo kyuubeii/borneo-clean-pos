@@ -470,7 +470,7 @@ struct PaymentsView: View {
                                 Tag(text: p["method"].str)
                             }
                             Text(p["customer"].str).font(.subheadline)
-                            Text("\(p["paidAt"].date.map(Fmt.dateTime) ?? "")\(p["invoiceRef"].nonEmpty.map { " · \($0)" } ?? "")\(p["collectedBy"].nonEmpty.map { " · \(t("pay.collectedBy")) \($0)" } ?? "")").font(.caption).foregroundStyle(.secondary)
+                            Text("\(p["paidAt"].date.map(Fmt.dateTime) ?? "")\(p["invoiceRef"].nonEmpty.map { " · \($0)" } ?? "")\(p["collectedBy"].nonEmpty.map { " · \(t("pay.collectedBy")) \($0)" } ?? "")\(enteredByOther(p.json))").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         MoneyText(cents: p["amountCents"].i).font(.subheadline.weight(.semibold)).foregroundStyle(p["amountCents"].i < 0 ? Color.red : Brand.good)
