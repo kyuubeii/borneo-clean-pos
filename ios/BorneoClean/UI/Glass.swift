@@ -6,9 +6,11 @@ import SwiftUI
  itself on near-solid panels so amounts stay easy to read.
  */
 
-/// The colour field behind every screen. It drifts on loops of 22 to 30 seconds;
-/// `lively` is the faster, brighter version shown while pasted notes are read.
-/// It holds still under Reduce Motion and in Low Power Mode.
+/// The colour field behind every screen. The colours themselves travel: each
+/// corner fades between two of the brand's colours while the shapes between them
+/// swell and shift, on loops of 13 to 23 seconds that never line up, so it does
+/// not visibly repeat. `lively` is the faster, brighter version shown while
+/// pasted notes are read. It holds still under Reduce Motion and in Low Power Mode.
 struct Backdrop: View {
     var lively = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,9 +18,9 @@ struct Backdrop: View {
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion || lowPower)) { ctx in
-            let now = ctx.date.timeIntervalSinceReferenceDate
-            MeshGradient(width: 3, height: 3, points: points(now), colors: colours)
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || lowPower)) { ctx in
+            let now = ctx.date.timeIntervalSinceReferenceDate * (lively ? 2.6 : 1.0)
+            MeshGradient(width: 3, height: 3, points: points(now), colors: colours(now))
         }
         .ignoresSafeArea()
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
@@ -27,27 +29,32 @@ struct Backdrop: View {
         .accessibilityHidden(true)
     }
 
+    /// A slow swing between -1 and 1.
+    private func wave(_ time: TimeInterval, _ period: Double, _ phase: Double) -> Double { sin(time * 2 * .pi / period + phase) }
+
     /// Corners stay pinned; the edge and centre points wander, each on its own period.
-    private func points(_ time: TimeInterval) -> [SIMD2<Float>] {
-        let speed = lively ? 3.2 : 1.0
-        func wave(_ period: Double, _ phase: Double) -> Float { Float(sin(time * speed * 2 * .pi / period + phase)) }
-        let reach: Float = lively ? 0.24 : 0.17
+    private func points(_ t: TimeInterval) -> [SIMD2<Float>] {
+        let reach = lively ? 0.30 : 0.26
+        func at(_ period: Double, _ phase: Double) -> Float { Float(0.5 + reach * wave(t, period, phase)) }
         return [
-            [0, 0], [0.5 + reach * wave(26, 0.4), 0], [1, 0],
-            [0, 0.5 + reach * wave(30, 1.9)], [0.5 + reach * wave(22, 0), 0.5 + reach * wave(26, 2.6)], [1, 0.5 + reach * wave(22, 4.1)],
-            [0, 1], [0.5 + reach * wave(30, 3.3), 1], [1, 1],
+            [0, 0], [at(17, 0.4), 0], [1, 0],
+            [0, at(23, 1.9)], [at(13, 0), at(19, 2.6)], [1, at(15, 4.1)],
+            [0, 1], [at(21, 3.3), 1], [1, 1],
         ]
     }
 
-    private var colours: [Color] {
+    private func colours(_ t: TimeInterval) -> [Color] {
         let dark = scheme == .dark
         let base = dark ? Color(hex: 0x0B1220) : Color(hex: 0xE6EFFF)
         let blue = dark ? Color(hex: 0x173B8C) : Color(hex: lively ? 0x6FA6FF : 0x8DB8FF)
         let mint = dark ? Color(hex: 0x0F5A47) : Color(hex: lively ? 0x62E2B8 : 0x8FE6C6)
-        let lilac = dark ? Color(hex: 0x3A2F86) : Color(hex: lively ? 0xA493FF : 0xB9C6FF)
-        return [blue, base, mint,
-                base, dark ? Color(hex: 0x111A2E) : Color(hex: 0xF3F7FF), base,
-                lilac, base, blue]
+        let lilac = dark ? Color(hex: 0x3A2F86) : Color(hex: lively ? 0xA493FF : 0xB9A8FF)
+        let middle = dark ? Color(hex: 0x111A2E) : Color(hex: 0xF3F7FF)
+        /// One colour giving way to another and back.
+        func fade(_ a: Color, _ b: Color, _ period: Double, _ phase: Double) -> Color { a.mix(with: b, by: (wave(t, period, phase) + 1) / 2) }
+        return [fade(blue, lilac, 19, 0), fade(base, mint, 23, 1.2), fade(mint, blue, 15, 2.1),
+                fade(base, blue, 21, 3.0), middle, fade(base, lilac, 17, 0.7),
+                fade(lilac, mint, 13, 4.0), fade(base, blue, 19, 5.2), fade(blue, lilac, 23, 2.8)]
     }
 }
 
