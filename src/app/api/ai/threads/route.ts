@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/auth";
+import { asUser } from "@/lib/demo";
 
 /** Next to the database; see the notifications route. */
 export const preferredRegion = "sin1";
@@ -13,6 +14,7 @@ export async function GET(req: NextRequest) {
   const user = await getUser();
   if (!user) return NextResponse.json({ ok: false, error: "Not signed in" }, { status: 401 });
   const q = req.nextUrl.searchParams.get("q")?.trim();
+  return asUser(user, async () => {
   let ids: string[] | undefined;
   if (q) {
     // ChatMessage carries no owner, so match messages first and then keep only
@@ -29,4 +31,5 @@ export async function GET(req: NextRequest) {
     select: { id: true, title: true, createdAt: true, updatedAt: true },
   });
   return NextResponse.json({ ok: true, threads });
+  });
 }

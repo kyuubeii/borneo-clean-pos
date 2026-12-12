@@ -21,5 +21,5 @@ export const preferredRegion = "sin1";
 export async function GET() {
   const user = await getUser();
   if (!user) return NextResponse.json({ ok: false, error: "Not signed in", code: "UNAUTHENTICATED" }, { status: 401 });
-  return NextResponse.json({ ok: true, user: { id: user.id, name: user.name, email: user.email, role: user.role, staffId: user.staffId ?? null } });
+  return NextResponse.json({ ok: true, user: { id: user.id, name: user.name, email: user.email, role: user.role, staffId: user.staffId ?? null, demo: !!user.demo } });
 }

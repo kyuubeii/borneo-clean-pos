@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -10,6 +10,8 @@ mkdirSync(localTemp, { recursive: true });
 const schemaPath = join(localTemp, `polish-${process.pid}.prisma`);
 const clientPath = join(scratch, "client");
 const databasePath = join(scratch, "test.db");
+// A second empty database with the same tables, standing in for the demo copy.
+const demoPath = join(scratch, "demo.db");
 const schema = readFileSync("prisma/schema.prisma", "utf8")
   .replace('provider = "prisma-client-js"', `provider = "prisma-client-js"\n  output = ${JSON.stringify(clientPath)}`)
   .replace('provider  = "postgresql"', 'provider  = "sqlite"')
@@ -27,6 +29,7 @@ const aiOnly = process.argv.includes("--ai");
 try {
   run("prisma", ["generate", "--schema", schemaPath]);
   run("prisma", ["db", "push", "--schema", schemaPath, "--skip-generate"]);
+  copyFileSync(databasePath, demoPath);
   if (aiOnly) { run("tsx", ["scripts/ai-eval.ts"], { POLISH_TEST_CLIENT: clientPath }); }
   else {
   run("tsx", ["scripts/polish.test.ts"], { POLISH_TEST_CLIENT: clientPath });
@@ -39,7 +42,8 @@ try {
   run("tsx", ["scripts/ledger.test.ts"], { POLISH_TEST_CLIENT: clientPath });
   run("tsx", ["scripts/ai-tools.test.ts"], { POLISH_TEST_CLIENT: clientPath });
   run("tsx", ["scripts/contact.test.ts"], { POLISH_TEST_CLIENT: clientPath });
-run("tsx", ["scripts/bulk.test.ts"], { POLISH_TEST_CLIENT: clientPath });
+  run("tsx", ["scripts/bulk.test.ts"], { POLISH_TEST_CLIENT: clientPath });
+  run("tsx", ["scripts/demo.test.ts"], { POLISH_TEST_CLIENT: clientPath, POLISH_DEMO_DB: demoPath });
   run("tsx", ["scripts/clock.test.ts"], { TZ: "UTC" });
   }
 } finally {

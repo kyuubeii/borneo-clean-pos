@@ -11,4 +11,5 @@ import "./admin";
 import "./lookup";
 import "./edits";
 import "./bulk";
+import "./demo";
 export { allActions, actionsFor, runAction, toolSchemas, getAction, resolveAction, toToolName } from "../registry";

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { listNotifications, setReceipts } from "@/lib/notify";
+import { asUser } from "@/lib/demo";
 
 /**
  * Run next to the database.
@@ -14,7 +15,7 @@ export const preferredRegion = "sin1";
 export async function GET() {
   const user = await getUser();
   if (!user) return NextResponse.json({ items: [], unread: 0 });
-  return NextResponse.json(await listNotifications(user.id));
+  return NextResponse.json(await asUser(user, () => listNotifications(user.id)));
 }
 
 /**
@@ -30,6 +31,6 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const op = body?.op === "dismiss" ? "dismiss" : "read";
   const id = typeof body?.id === "string" && body.id ? body.id : undefined;
-  const count = await setReceipts(user.id, op === "dismiss" ? { dismissed: true } : { read: true }, id);
+  const count = await asUser(user, () => setReceipts(user.id, op === "dismiss" ? { dismissed: true } : { read: true }, id));
   return NextResponse.json({ ok: true, count });
 }

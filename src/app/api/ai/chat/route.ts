@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/auth";
+import { asUser } from "@/lib/demo";
 import { runAction, toolSchemas, getAction, resolveAction } from "@/lib/actions";
 import { aiConfig, chatCompletion, getSetting, type ORMessage } from "@/lib/openrouter";
 import { PENDING, CONTEXT_MESSAGES, contextWindow, titleFrom, systemPrompt } from "@/lib/chat";
@@ -30,6 +31,8 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ ok: false, error: "Not signed in" }, { status: 401 });
 
   const { threadId, message, confirm } = await req.json();
+  // A demo login's conversations, and all the assistant does for it, stay on the demo copy.
+  return asUser(user, async () => {
 
   // A conversation belongs to the person who started it. This is checked before
   // anything else, including the confirm path, which executes an action.
@@ -146,4 +149,5 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return NextResponse.json({ ok: false, threadId: thread, title, error: e?.message ?? "Assistant error" }, { status: 500 });
   }
+  });
 }

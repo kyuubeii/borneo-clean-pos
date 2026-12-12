@@ -1,4 +1,4 @@
-import { db } from "./db";
+import { db, liveDb } from "./db";
 
 export type ORMessage = {
   role: "system" | "user" | "assistant" | "tool";
@@ -18,8 +18,10 @@ export async function setSetting(key: string, value: string) {
 
 /** The key may live in the environment or in Settings, so it can be changed without a redeploy. */
 export async function aiConfig() {
-  const key = (await getSetting("ai.apiKey")) || process.env.OPENROUTER_API_KEY || "";
-  const model = (await getSetting("ai.model")) || process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-4.5";
+  // Always the real settings, so the assistant also works for a demo login.
+  const real = async (k: string) => (await liveDb.setting.findUnique({ where: { key: k } }))?.value ?? "";
+  const key = (await real("ai.apiKey")) || process.env.OPENROUTER_API_KEY || "";
+  const model = (await real("ai.model")) || process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-4.5";
   return { key, model, configured: !!key };
 }
 

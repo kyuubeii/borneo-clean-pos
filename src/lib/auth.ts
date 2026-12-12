@@ -1,10 +1,13 @@
 import { cache } from "react";
 import crypto from "crypto";
-import { db } from "./db";
+import { liveDb } from "./db";
+import { isDemoEmail } from "./demo";
 import { supabaseServer, authConfigured } from "./supabase/server";
 
 export type Role = "OWNER" | "ADMIN" | "STAFF";
-export type SessionUser = { id: string; name: string; email: string; role: Role; staffId?: string | null };
+export type SessionUser = { id: string; name: string; email: string; role: Role; staffId?: string | null;
+  /** A demo login: everything it does happens on the demo copy, never the real books. */
+  demo?: boolean };
 
 const SECRET = process.env.SESSION_SECRET || "borneo-clean-dev-secret";
 
@@ -31,13 +34,15 @@ export const getUser = cache(async function getUser(): Promise<SessionUser | nul
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return null;
 
-  const u = await db.user.findUnique({
+  // Who someone is always comes from the real books, demo logins included.
+  const u = await liveDb.user.findUnique({
     where: { authUserId: data.user.id },
     include: { staff: true },
   });
   if (!u || !u.active) return null;
 
-  return { id: u.id, name: u.name, email: u.email, role: u.role as Role, staffId: u.staff?.id ?? null };
+  return { id: u.id, name: u.name, email: u.email, role: u.role as Role, staffId: u.staff?.id ?? null,
+    ...(await isDemoEmail(u.email) ? { demo: true } : {}) };
 });
 
 export async function requireUser(): Promise<SessionUser> {

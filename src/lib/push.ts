@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import http2 from "http2";
 import { after } from "next/server";
-import { db } from "./db";
+import { db, keepScope } from "./db";
 import { unreadCount } from "./notify";
 
 /**
@@ -220,6 +220,7 @@ export async function testPush(userId: string) {
  */
 export function schedulePush(notificationId: string) {
   if (!apnsConfigured()) return;
-  const run = () => dispatchPush(notificationId).catch((e) => console.error("push failed", e));
+  // Runs after the response; it must still look in the copy the notification was written to.
+  const run = keepScope(() => dispatchPush(notificationId).catch((e) => console.error("push failed", e)));
   try { after(run); } catch { void run(); }
 }

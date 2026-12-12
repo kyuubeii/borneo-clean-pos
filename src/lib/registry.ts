@@ -2,6 +2,7 @@ import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import type { Role, SessionUser } from "./auth";
 import { audit } from "./audit";
+import { inDemo, runInDemo, runLive } from "./db";
 
 export type ActionCtx = { user: SessionUser; source: "ui" | "assistant" | "system" };
 
@@ -76,8 +77,16 @@ export async function runAction(
   ctx: ActionCtx,
   opts: { confirmed?: boolean } = {}
 ): Promise<ActionResult> {
+  // A demo login works on the demo copy; everyone else on the real books,
+  // whatever scope the caller happened to be in.
+  if (!!ctx.user.demo !== inDemo()) {
+    const again = () => runAction(name, rawInput, ctx, opts);
+    return ctx.user.demo ? runInDemo(again) : runLive(again);
+  }
   const action = registry.get(name);
   if (!action) return { ok: false, error: `Unknown action: ${name}`, code: "NOT_FOUND" };
+  if (ctx.user.demo && (name.startsWith("users.") || name.startsWith("demo.")) && !action.readOnly)
+    return { ok: false, error: "That is switched off on the demo login.", code: "FORBIDDEN" };
 
   if (!action.roles.includes(ctx.user.role)) {
     await audit({ userId: ctx.user.id, actorName: ctx.user.name, action: name, source: ctx.source,

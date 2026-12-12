@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/auth";
+import { asUser } from "@/lib/demo";
 import { PUSH_TYPES, defaultTypes } from "@/lib/push";
 
 /**
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   const { token, environment, platform, types } = parsed.data;
 
+  return asUser(user, async () => {
   const existing = await db.pushDevice.findUnique({ where: { token } });
   const keep = existing && existing.userId === user.id ? existing.types : defaultTypes(user.role).join(",");
   const device = await db.pushDevice.upsert({
@@ -50,6 +52,7 @@ export async function POST(req: NextRequest) {
     update: { userId: user.id, environment, platform, types: types ? types.join(",") : keep },
   });
   return NextResponse.json({ ok: true, device: show(device) });
+  });
 }
 
 /** Signing out: this phone stops receiving pushes for this person. */
@@ -58,6 +61,6 @@ export async function DELETE(req: NextRequest) {
   if (!user) return NextResponse.json({ ok: false, error: "Not signed in", code: "UNAUTHENTICATED" }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   const token = typeof body?.token === "string" ? body.token : "";
-  const { count } = await db.pushDevice.deleteMany({ where: { token, userId: user.id } });
+  const { count } = await asUser(user, () => db.pushDevice.deleteMany({ where: { token, userId: user.id } }));
   return NextResponse.json({ ok: true, removed: count });
 }

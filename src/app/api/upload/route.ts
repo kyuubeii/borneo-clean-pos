@@ -58,7 +58,8 @@ export async function POST(req: NextRequest) {
   // The extension comes from the content type, not the filename: a photo taken
   // in the browser arrives named "blob" with no extension at all, and a wrong
   // extension is what makes a perfectly good file look corrupt on the way back.
-  const name = `${crypto.randomBytes(8).toString("hex")}.${ALLOWED[type]}`;
+  // A demo login's files are kept apart in the bucket.
+  const name = `${user.demo ? "demo/" : ""}${crypto.randomBytes(8).toString("hex")}.${ALLOWED[type]}`;
 
   // Buffered rather than streamed: the body is capped at 8MB just above, and a
   // buffer carries a known length, so a truncated upload fails here instead of

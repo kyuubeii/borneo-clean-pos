@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { testPush } from "@/lib/push";
+import { asUser } from "@/lib/demo";
 
 /**
  * Run next to the database.
@@ -19,5 +20,5 @@ export const preferredRegion = "sin1";
 export async function POST() {
   const user = await getUser();
   if (!user) return NextResponse.json({ ok: false, error: "Not signed in", code: "UNAUTHENTICATED" }, { status: 401 });
-  return NextResponse.json({ ok: true, ...(await testPush(user.id)) });
+  return NextResponse.json({ ok: true, ...(await asUser(user, () => testPush(user.id))) });
 }

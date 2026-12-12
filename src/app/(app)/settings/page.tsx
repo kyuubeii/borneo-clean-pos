@@ -163,6 +163,8 @@ export default function Settings() {
         </Field>
       </Card>
 
+      <DemoLogin />
+
       {/* One Save for the whole page: every card is the same record, and a button
           per card made it look as though each section saved on its own. */}
       <div className="sticky bottom-0 -mx-1 flex items-center justify-end gap-3 border-t border-ink-100 bg-white/95 px-1 py-3 backdrop-blur no-print">
@@ -229,6 +231,42 @@ function ReminderDays({ value, onChange }: { value: string; onChange: (v: string
         ))}
       </div>
     </div>
+  );
+}
+
+/** The App Review account works on sample data; this shows what it did there and resets it. Owner only. */
+function DemoLogin() {
+  const t = useT();
+  const { data, refresh } = useAction<any>("demo.status", {});
+  const [busy, setBusy] = useState(false);
+  if (!data) return null;
+  const when = (iso: string) => new Date(iso).toLocaleString("en-MY", { timeZone: "Asia/Kuching", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  async function reset() {
+    if (!confirm(t("demo.resetConfirm"))) return;
+    setBusy(true);
+    try { await callAction("demo.reset", {}); toast(t("demo.resetDone")); refresh(); }
+    catch (e: any) { toast(e?.message ?? "Could not reset", "err"); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Card title={t("demo.title")}>
+      {!data.enabled ? <p className="text-sm text-ink-500">{t("demo.off")}</p> : (
+        <>
+          <p className="text-sm text-ink-500">{t("demo.about").replace("{0}", data.emails.join(", "))}</p>
+          {data.lastResetAt && <p className="text-xs text-ink-400">{t("demo.lastReset").replace("{0}", when(data.lastResetAt))}</p>}
+          {data.signIns.length > 0 && <p className="text-xs text-ink-500">{t("demo.signIns")}: {data.signIns.slice(0, 5).map((s: any) => when(s.createdAt)).join(" · ")}</p>}
+          <div>
+            <p className="text-xs font-semibold text-ink-500">{t("demo.changes")}</p>
+            {data.changes.length === 0 ? <p className="text-sm text-ink-400">{t("demo.noChanges")}</p> : (
+              <ul className="mt-1 space-y-0.5 text-xs">
+                {data.changes.slice(0, 20).map((c: any) => <li key={c.id}><span className="font-mono">{c.action}</span> <span className="text-ink-400">· {when(c.createdAt)}{c.ok ? "" : " · failed"}</span></li>)}
+              </ul>
+            )}
+          </div>
+          <button onClick={reset} disabled={busy} className="btn-outline btn-sm">{busy ? t("demo.resetting") : t("demo.reset")}</button>
+        </>
+      )}
+    </Card>
   );
 }
 
