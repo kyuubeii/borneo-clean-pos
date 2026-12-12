@@ -106,37 +106,6 @@ async function main() {
     assert.equal(s.outstandingCents, 14000);
   });
 
-  await check("the P&L counts a job's sales and its costs in the same period, or neither", async () => {
-    // A job still to be done has already cost money -- the cleaner and the driver are
-    // paid on the day -- but earns nothing until it is finished. Counting its sales
-    // without its costs (or the other way about) is what put October's profit out.
-    const dec = (d: string, status: string) => client.job.create({ data: {
-      ref: `AT-D${++n}`, customerId: c.id, scheduledAt: new Date(d), revenueCents: 10000, status } });
-    const spend = (jobId: string | null, cents: number, d: string) => client.expense.create({
-      data: { ref: `AT-E${++n}`, amountCents: cents, spentAt: new Date(d), jobId } });
-
-    const finished = await dec("2026-12-02T02:00:00Z", "COMPLETED");
-    const pending = await dec("2026-12-20T02:00:00Z", "SCHEDULED");
-    await spend(finished.id, 2000, "2026-12-02T02:00:00Z");
-    await spend(pending.id, 3000, "2026-12-20T02:00:00Z");
-    await spend(null, 500, "2026-12-05T02:00:00Z");       // cleaning products, nobody's job
-
-    const s = await run("reports.summary", { from: "2026-12-01", to: "2026-12-31" }, owner);
-    assert.equal(s.salesCents, 10000);                    // the finished job only
-    assert.equal(s.pendingSalesCents, 10000);             // the booked one, kept apart
-    assert.equal(s.expenseCents, 2500);                   // 2000 + 500, not the pending job's 3000
-    assert.equal(s.profitCents, 7500);
-    assert.equal(s.avgJobValueCents, 10000);
-
-    // Finish it: now both halves land, and profit moves by the margin, not by the sales.
-    await client.job.update({ where: { id: pending.id }, data: { status: "COMPLETED" } });
-    const after = await run("reports.summary", { from: "2026-12-01", to: "2026-12-31" }, owner);
-    assert.equal(after.salesCents, 20000);
-    assert.equal(after.pendingSalesCents, 0);
-    assert.equal(after.expenseCents, 5500);
-    assert.equal(after.profitCents, 14500);
-  });
-
   await client.$disconnect();
   console.log(`\n${passed} access and money checks passed`);
 }

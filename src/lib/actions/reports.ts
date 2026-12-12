@@ -14,17 +14,6 @@ import { addressLine } from "../contact";
  */
 export const countedExpense = { NOT: { job: { is: { status: "CANCELLED" } } } };
 
-/**
- * The expenses the P&L deducts: everything not tied to a job, plus what the jobs
- * actually finished cost. A job still on the calendar has earned no sales yet, so
- * deducting what has already been paid out on it would understate profit; those costs
- * join the P&L once the job is done, alongside the sales it brings in. They land in the
- * month they were spent, which is the job's own month -- a job expense is dated on the
- * day of the job. Record one in a different month from its job and the two would part
- * company again, so keep them together.
- */
-const earnedExpense = { OR: [{ jobId: null }, { job: { is: { status: "COMPLETED" } } }] };
-
 function range(from?: string, to?: string) {
   const gte = from ? startOfDay(new Date(from)) : startOfMonth(new Date());
   const lte = to ? endOfDay(new Date(to)) : endOfMonth(new Date());
@@ -65,7 +54,7 @@ export function unpaidOnJob(inv: any, jobId: string) {
 
 defineAction({
   name: "reports.summary",
-  description: "Headline business figures for a period: sales earned, cash collected, expenses, labour cost, materials, profit, margin, job counts and new customers. Sales and profit cover the jobs finished in the period, with the labour, materials and expenses those jobs cost, so the two sides always match; a job booked but not done yet is in pendingSalesCents instead, with neither its sales nor its costs counted. revenueCollectedCents is cash actually received. Use for 'how much did we make this month'.",
+  description: "Headline business figures for a period: sales earned, cash collected, expenses, labour cost, materials, profit, margin, job counts and new customers. Profit is sales minus costs (accrual); revenueCollectedCents is cash actually received. Use for 'how much did we make this month'.",
   category: "Reports", roles: ["OWNER", "ADMIN"], readOnly: true,
   input: z.object({ from: z.string().optional().describe("ISO date; defaults to start of this month"), to: z.string().optional() }),
   handler: async ({ from, to }) => {
@@ -75,7 +64,7 @@ defineAction({
     const [revenue, invoices, expenses, jobs, newCustomers] = await Promise.all([
       revenueIn(gte, lte),
       db.invoice.findMany({ where: { issuedAt: { gte, lte }, status: { not: "VOID" } }, include: { items: true, payments: true } }),
-      db.expense.aggregate({ _sum: { amountCents: true }, where: { spentAt: { gte, lte }, ...earnedExpense } }),
+      db.expense.aggregate({ _sum: { amountCents: true }, where: { spentAt: { gte, lte }, ...countedExpense } }),
       db.job.findMany({ where: { scheduledAt: { gte, lte } }, include: {
         assignments: { include: { staff: true } }, timeEntries: true,
         invoice: { include: { items: true, payments: true, jobs: { select: { id: true, scheduledAt: true, revenueCents: true, status: true } } } },
@@ -91,16 +80,12 @@ defineAction({
     const labour = done.reduce((a, j) => a + jobLabour(j), 0);
     const materialCents = done.reduce((a, j) => a + j.materialCostCents, 0);
     const expenseCents = expenses._sum.amountCents ?? 0;
-    // Sales earned in the period: the work actually finished, whether or not the money
-    // has come in yet. Profit must compare like with like -- not cash collected, which
-    // understates it whenever customers pay late, and not every job on the calendar
-    // either, which brought in a booking's sales while its labour, materials and
-    // expenses all waited on the job being done, and so overstated profit.
-    const salesCents = done.reduce((a, j) => a + j.revenueCents, 0);
-    // Booked and still to come. Not profit yet, but it says why sales earned can be
-    // less than the month's calendar adds up to.
-    const pendingSalesCents = jobs.filter((j) => j.status !== "COMPLETED" && j.status !== "CANCELLED")
-      .reduce((a, j) => a + j.revenueCents, 0);
+    // Sales earned in the period, whether or not the money has come in yet.
+    // Profit must compare like with like: expenses are recorded on the date they are
+    // incurred, so revenue has to be sales earned, not cash collected. Mixing the two
+    // (cash in vs accrued costs) understates profit whenever customers pay late.
+    const live = jobs.filter((j) => j.status !== "CANCELLED");
+    const salesCents = live.reduce((a, j) => a + j.revenueCents, 0);
     const profit = salesCents - expenseCents - labour - materialCents;
     // Still owed on the work done in the period: what is unpaid on its invoices
     // (each invoice once, however many jobs it bills), plus finished jobs that
@@ -116,16 +101,16 @@ defineAction({
     const outstandingCents = unbilledCents + [...owed.values()].reduce((a, v) => a + v, 0);
     return {
       from: gte, to: lte,
-      salesCents, pendingSalesCents, revenueCollectedCents: revenue, invoicedCents: invoiced,
+      salesCents, revenueCollectedCents: revenue, invoicedCents: invoiced,
       outstandingCents, unbilledCents,
       expenseCents, labourCents: labour, materialCents, totalCostCents: expenseCents + labour + materialCents, profitCents: profit,
       marginPct: salesCents > 0 ? +((profit / salesCents) * 100).toFixed(1) : 0,
       jobsScheduled: jobs.length, jobsCompleted: jobs.filter((j) => j.status === "COMPLETED").length,
       jobsCancelled: jobs.filter((j) => j.status === "CANCELLED").length,
       newCustomers,
-      // Over the jobs the sales came from, so the two agree: a cancelled job earned
-      // nothing and a job not yet done has earned nothing yet.
-      avgJobValueCents: done.length ? Math.round(salesCents / done.length) : 0,
+      // Over the jobs that count as sales: a cancelled job earned nothing, so it
+      // must not pull the average about either.
+      avgJobValueCents: live.length ? Math.round(salesCents / live.length) : 0,
     };
   },
 });
@@ -232,14 +217,12 @@ defineAction({
 
 defineAction({
   name: "reports.expenseBreakdown",
-  description: "Expenses grouped by category over a period. The same expenses the profit figure deducts, so the categories add up to the Costs line: what was paid out on a job still to be done waits for the job, and shows here once it is finished.",
+  description: "Expenses grouped by category over a period.",
   category: "Reports", roles: ["OWNER", "ADMIN"], readOnly: true,
   input: z.object({ from: z.string().optional(), to: z.string().optional() }),
   handler: async ({ from, to }) => {
     const { gte, lte } = range(from, to);
-    // The breakdown and the P&L's expense total sit side by side on the Reports
-    // screen, so they have to be the same money. See earnedExpense.
-    const rows = await db.expense.findMany({ where: { spentAt: { gte, lte }, ...earnedExpense }, include: { category: true } });
+    const rows = await db.expense.findMany({ where: { spentAt: { gte, lte }, ...countedExpense }, include: { category: true } });
     const map = new Map<string, { category: string; count: number; amountCents: number }>();
     for (const e of rows) {
       const name = e.category?.name ?? "Uncategorised";
